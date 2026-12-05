@@ -1,6 +1,6 @@
 # Mantine Audio Component
 
-<img alt="Mantine Audio" src="https://github.com/gfazioli/mantine-audio/blob/master/logo.jpeg" />
+<img alt="Mantine Audio" src="https://mantine-extensions.vercel.app/images/mantine-audio.jpeg" />
 
 <div align="center">
 
