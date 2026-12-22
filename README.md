@@ -26,6 +26,12 @@ This component is built on top of the [Mantine](https://mantine.dev/) library.
 
 The [Mantine Audio](https://gfazioli.github.io/mantine-audio/) component is a Mantine-native audio player for React with **waveform visualisation** and a **live spectrum analyser**, built on the Web Audio API. It ships as three layers in a single package: a polished default `<Audio />` with four variants, a fully composable compound API (ten sub-components you can reorder and restyle), and a fully headless `useAudio` hook to build 100% custom UIs.
 
+## Video tutorial
+
+[![Add an audio player to your page | Mantine Extensions Tutorial 13](https://i.ytimg.com/vi/ywZqxhiwIhw/maxresdefault.jpg)](https://www.youtube.com/watch?v=ywZqxhiwIhw)
+
+**Add an audio player to your page** (2:15): install Audio, get a whole player from one src, draw the file with Audio.Waveform and click it to seek, watch Audio.Spectrum move with the sound, add a caption file with tracks and Audio.Captions, drive the player from the keyboard, and build your own control bar, with color and variant for the look. More in the [Mantine Extensions Tutorials](https://www.youtube.com/playlist?list=PLdYqZHmBU1Bk) playlist.
+
 ## Features
 
 - 🎧 **Drop-in player** — `<Audio src="…" />` and you have a styled, accessible audio player
