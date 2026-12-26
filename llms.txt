@@ -1,0 +1,610 @@
+# @gfazioli/mantine-audio
+
+> A Mantine-native audio player for React with waveform visualization and live spectrum analyzer, built on Web Audio API. Compound component API + headless useAudio hook.
+
+- Version: 1.1.15
+- Install: `npm install @gfazioli/mantine-audio`
+- Import: `import { Audio } from '@gfazioli/mantine-audio';`
+- Styles, required once at the root of the application, after `@mantine/core/styles.css`: `import '@gfazioli/mantine-audio/styles.css';`
+- Requires: @mantine/core >=9.0.0, @mantine/hooks >=9.0.0, @tabler/icons-react >=3.0.0, react ^18.x || ^19.x, react-dom ^18.x || ^19.x
+- Documentation: https://gfazioli.github.io/mantine-audio/
+- Source: https://github.com/gfazioli/mantine-audio
+
+## Installation
+
+```bash
+npm install @gfazioli/mantine-audio @tabler/icons-react
+```
+
+After installation import package styles at the root of your application:
+
+```tsx
+import '@gfazioli/mantine-audio/styles.css';
+```
+
+You can import styles within a layer `@layer mantine-audio` by importing `@gfazioli/mantine-audio/styles.layer.css`.
+
+```tsx
+import '@gfazioli/mantine-audio/styles.layer.css';
+```
+
+## Overview
+
+`@gfazioli/mantine-audio` is a Mantine-native audio player for React with **waveform visualisation** and a **live spectrum analyser**, built on the Web Audio API. It ships as three layers in one package:
+
+- A polished default `<Audio />` component with four built-in variants (`overlay`, `minimal`, `floating`, `bordered`)
+- A composable **compound API** — ten sub-components you can reorder, replace or restyle: `Audio.Controls`, `Audio.PlayButton`, `Audio.SkipButton`, `Audio.Timeline`, `Audio.TimeDisplay`, `Audio.MuteButton`, `Audio.VolumeSlider`, `Audio.SpeedControl`, `Audio.Waveform`, `Audio.Spectrum`
+- A fully **headless `useAudio` hook** that returns state, actions, the decoded peaks and the `AnalyserNode` for building 100% custom UIs
+
+## Usage
+
+Drop a single line and you have a styled, accessible audio player wired to the native `<audio>` element:
+
+```tsx
+import { Audio } from '@gfazioli/mantine-audio';
+
+function Demo() {
+  return <Audio src="/audio/showcase.mp3" />;
+}
+```
+
+## Video tutorial
+
+[Add an audio player to your page](https://www.youtube.com/watch?v=ywZqxhiwIhw): Install Audio, get a whole player from one src, draw the file with Audio.Waveform and click it to seek, watch Audio.Spectrum move with the sound, add a caption file with tracks and Audio.Captions, drive the player from the keyboard, and build your own control bar, with color and variant for the look.
+
+## Configurator
+
+Explore the available props in isolation:
+
+```tsx
+import { Audio } from '@gfazioli/mantine-audio';
+
+function Demo() {
+  return (
+    <Audio src="/audio/showcase.mp3"/>
+  );
+}
+```
+
+## Sizes
+
+The `size` prop scales the entire player — padding, icon size, play button, timeline thumb, time display width, volume slider width, and font size. Available presets: `xs`, `sm`, `md` (default), `lg`, `xl`. Pair it with `variant` for fine layout control.
+
+```tsx
+import { Audio } from '@gfazioli/mantine-audio';
+
+function Demo() {
+  return (
+    <>
+      <Audio size="xs" src="/audio/showcase.mp3" />
+      <Audio size="sm" src="/audio/showcase.mp3" />
+      <Audio size="md" src="/audio/showcase.mp3" />
+      <Audio size="lg" src="/audio/showcase.mp3" />
+      <Audio size="xl" src="/audio/showcase.mp3" />
+    </>
+  );
+}
+```
+
+## Compound API
+
+The default control bar is `<Audio.Controls>`. Replace it with any combination of sub-components — they all read state from the shared context provided by the parent `<Audio>`:
+
+```tsx
+<Audio src="...">
+  <Audio.Waveform height={80} />
+  <Audio.Captions />
+  <Audio.Controls>
+    <Audio.SkipButton seconds={-15} />
+    <Audio.PlayButton />
+    <Audio.SkipButton seconds={15} />
+    <Audio.Timeline />
+    <Audio.TimeDisplay />
+    <Audio.MuteButton />
+    <Audio.VolumeSlider />
+    <Audio.SpeedControl />
+    <Audio.CaptionsButton />
+  </Audio.Controls>
+  <Audio.Spectrum barCount={48} colorMode="gradient" />
+</Audio>
+```
+
+## Custom layout
+
+The default `<Audio.Controls />` is just a horizontal row. Because every sub-component is a free-standing piece reading state from the shared context, you can drop the default control bar (`controls={false}`) and arrange the parts however you want — reorder, group, stack vertically, mix with any layout primitive from `@mantine/core`. No new prop required.
+
+```tsx
+import { Audio } from '@gfazioli/mantine-audio';
+import { Group, Stack } from '@mantine/core';
+
+// 1. Default — the built-in <Audio.Controls /> renders a horizontal row.
+<Audio src="/track.mp3" />
+
+// 2. Two-row — waveform on top, controls below.
+<Audio src="/track.mp3">
+  <Audio.Waveform height={48} />
+  <Audio.Controls />
+</Audio>
+
+// 3. Vertical — every sub-component on its own row, controls grouped manually.
+<Audio src="/track.mp3" controls={false}>
+  <Stack gap="xs">
+    <Audio.Waveform height={48} />
+    <Audio.Timeline />
+    <Group justify="space-between" wrap="nowrap">
+      <Group gap="xs">
+        <Audio.SkipButton seconds={-10} />
+        <Audio.PlayButton />
+        <Audio.SkipButton seconds={10} />
+      </Group>
+      <Audio.TimeDisplay />
+      <Group gap="xs">
+        <Audio.MuteButton />
+        <Audio.VolumeSlider />
+        <Audio.SpeedControl />
+      </Group>
+    </Group>
+  </Stack>
+</Audio>
+```
+
+## Waveform
+
+`Audio.Waveform` renders the audio file's peaks on a `<canvas>`. The peaks are decoded once via `fetch` + `decodeAudioData` and downsampled to `waveformSamples` (default 512). Click or drag on the waveform to seek. The played/unplayed boundary tracks the playhead at 60fps via `requestAnimationFrame`, not at the slower `timeupdate` cadence.
+
+```tsx
+import { Audio } from '@gfazioli/mantine-audio';
+
+function Demo() {
+  return (
+    <Audio src="/audio/topcat.mp3" variant="floating">
+      <Audio.Waveform height={80} />
+      <Audio.Controls />
+    </Audio>
+  );
+}
+```
+
+> Remote files must be served with permissive CORS headers (`Access-Control-Allow-Origin`) for the decode to succeed. When the decode fails the waveform degrades to an empty bar — the rest of the player keeps working.
+
+Play with the available props live:
+
+```tsx
+import { Audio } from '@gfazioli/mantine-audio';
+
+function Demo() {
+  return (
+    <Audio src="/audio/topcat.mp3" variant="floating">
+      <Audio.Waveform height={80} />
+      <Audio.Controls />
+    </Audio>
+  );
+}
+```
+
+## Spectrum
+
+`Audio.Spectrum` is a live frequency-domain visualiser driven by Web Audio's `AnalyserNode`. The `AudioContext` is lazy-initialised on the first play to comply with browsers' autoplay policies. Hit play and the bars react to the music in real time.
+
+```tsx
+import { Audio } from '@gfazioli/mantine-audio';
+
+function Demo() {
+  return (
+    <Audio src="/audio/mozart.mp3" variant="floating" color="grape">
+      <Audio.Spectrum height={80} barCount={48} colorMode="gradient" />
+      <Audio.Controls />
+    </Audio>
+  );
+}
+```
+
+Set `fftSize` on the parent `<Audio>` to tune resolution (must be a power of two between 32 and 32768; default 256). Set `colorMode="gradient"` for a vertical gradient from `--audio-spectrum-bar-color` (top) to `--audio-spectrum-bar-color-fade` (bottom, default transparent). Set `mirror` to render the bars symmetrically around the vertical center for a classic equalizer look.
+
+```tsx
+import { Audio } from '@gfazioli/mantine-audio';
+
+function Demo() {
+  return (
+    <Audio src="/audio/mozart.mp3" variant="floating" color="grape">
+      <Audio.Spectrum height={80} barCount={48} color="grape" colorMode="gradient" />
+      <Audio.Controls />
+    </Audio>
+  );
+}
+```
+
+## Volume & Speed
+
+`Audio.VolumeSlider` is a 0–100% Mantine Slider bound to `volume`. `Audio.SpeedControl` opens a menu with the configured preset speeds (default `[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]`).
+
+## asBackground
+
+Use the same player as an ambient background track in a hero section:
+
+```tsx
+<Box pos="relative" h="100vh">
+  <Audio src="/ambient.mp3" asBackground loop muted />
+  <YourHeroContent />
+</Box>
+```
+
+In this mode the controls and shortcuts are disabled by default and a small floating mute toggle is rendered in the bottom-right corner (disable it with `backgroundMuteButton={false}`).
+
+## Multiple sources
+
+For cross-browser compatibility, adaptive bitrate, or media-query-driven switching, use the `sources` prop instead of `src`. The browser picks the first entry whose `type` it can play via `canPlayType()`:
+
+```tsx
+<Audio sources={[
+  { src: '/track.aac', type: 'audio/aac' },        // iOS preferred
+  { src: '/track.ogg', type: 'audio/ogg' },        // Firefox preferred
+  { src: '/track.mp3', type: 'audio/mpeg' },       // universal fallback
+]} />
+```
+
+Adaptive bitrate via HLS (Safari native, others via `hls.js` attached to `src`):
+
+```tsx
+<Audio sources={[
+  { src: '/stream.m3u8', type: 'application/vnd.apple.mpegurl' },
+  { src: '/fallback.mp3', type: 'audio/mpeg' },
+]} />
+```
+
+Media-query-based switching (e.g. lower bitrate on mobile):
+
+```tsx
+<Audio sources={[
+  { src: '/hi.mp3', type: 'audio/mpeg', media: '(min-width: 1024px)' },
+  { src: '/lo.mp3', type: 'audio/mpeg' },
+]} />
+```
+
+`src` and `sources` are mutually exclusive — if both are set, `sources` wins and a dev-mode warning is logged.
+
+### Runtime fallback
+
+If every entry in `src` / `sources` fails to load at runtime (the `<audio>` element fires its `error` event — typically a 404 or decode error), the component swaps to `fallbackSrc`. This mirrors the equivalent prop on Mantine `Image`.
+
+```tsx
+<Audio
+  sources={[
+    { src: '/primary.aac', type: 'audio/aac' },
+    { src: '/primary.mp3', type: 'audio/mpeg' },
+  ]}
+  fallbackSrc="/last-resort.mp3"
+/>
+```
+
+### Note on waveform with sources
+
+`Audio.Waveform` decodes peaks from the URL the browser actually picked (`audioRef.currentSrc`, available after `loadedmetadata`). For HLS / DASH streams, the decode bypasses the streaming layer and may not work — the rest of the player keeps working.
+
+## Captions and subtitles
+
+Pass `tracks` to attach WebVTT text tracks. Each entry renders a native `<track>` inside the `<audio>` element.
+
+```tsx
+<Audio
+  src="/talk.mp3"
+  tracks={[
+    { src: '/talk-en.vtt', kind: 'captions', srcLang: 'en', label: 'English', default: true },
+    { src: '/talk-it.vtt', kind: 'subtitles', srcLang: 'it', label: 'Italiano' },
+  ]}
+>
+  <Audio.Captions />
+  <Audio.Controls />
+</Audio>
+```
+
+Like `sources`, this is the only way to attach them: `children` are the control-bar slot and render **outside** the media element, so a `<track>` placed there would never reach it.
+
+### Why audio needs more than video does
+
+On a `<video>` element, adding a track is the whole job — the browser paints the cues over the picture. **An `<audio>` element has no picture**, so there is no surface to paint on and no browser renders anything. The cue text has to be pulled off the TextTrack API and rendered as ordinary DOM, which is what `<Audio.Captions />` does. Without it, a track is attached and completely invisible.
+
+The default control bar already includes both pieces, so `tracks` works with no extra markup. Both sub-components render `null` when the player has no caption track, so they are safe to leave in a shared layout.
+
+```tsx
+import { Audio } from '@gfazioli/mantine-audio';
+
+function Demo() {
+  return (
+    <Audio
+      src="/audio/topcat.mp3"
+      variant="floating"
+      tracks={[
+        { src: '/audio/topcat-en.vtt', srcLang: 'en', label: 'English', default: true },
+      ]}
+    >
+      <Audio.Captions keepSpace placeholder="♪" />
+      <Audio.Controls />
+    </Audio>
+  );
+}
+```
+
+`kind` defaults to `captions`. Use `captions` for listeners who cannot hear the audio — they include non-speech sound such as `[door slams]` — and `subtitles` for a translation of the spoken words. `default` starts a track enabled without the listener turning captions on.
+
+### Rendering the cues yourself
+
+`useAudio` exposes the same state, so a headless player can render captions its own way:
+
+```tsx
+const { activeCueText, captionsEnabled, hasCaptions, toggleCaptions } = useAudio();
+```
+
+`activeCueText` holds the text of every cue active at the current time, joined with a newline when several overlap. `Audio.Captions` uses `white-space: pre-line` so those newlines survive; keep that in mind if you style the box yourself.
+
+### Enabled tracks are hidden, not showing
+
+When captions are switched on, the track is put in `'hidden'` mode rather than `'showing'`. Both keep `cuechange` firing, but `'hidden'` is the honest description — the user agent is not displaying the cues, we are — and it means the text can never be painted twice if a browser ever grows a native caption surface for audio. Code that inspects `audio.textTracks[n].mode` should treat anything other than `'disabled'` as on.
+
+## Headless usage
+
+When the default layout doesn't fit, drop the compound layer entirely and drive your own UI from `useAudio`:
+
+```tsx
+import { useAudio } from '@gfazioli/mantine-audio';
+
+function MyPlayer() {
+  const { playing, currentTime, duration, peaks, analyser, toggle, seek, audioRef } = useAudio({
+    src: '/track.mp3',
+  });
+
+  return (
+    <div>
+      <audio ref={audioRef} crossOrigin="anonymous" />
+      <button onClick={toggle}>{playing ? 'Pause' : 'Play'}</button>
+      <span>{currentTime.toFixed(1)} / {duration.toFixed(1)}</span>
+    </div>
+  );
+}
+```
+
+The hook exposes 16 state values (`playing`, `currentTime`, `duration`, `volume`, `muted`, `playbackRate`, `peaks`, `analyser`, …) and 12 action functions (`play`, `pause`, `toggle`, `seek`, `seekBy`, `setVolume`, `mute`, `unmute`, `toggleMute`, `setPlaybackRate`, …).
+
+## Keyboard shortcuts
+
+When `shortcuts` is `true` (default) and the player is focused:
+
+| Key | Action |
+| --- | --- |
+| Space / K | Play / pause |
+| J / ← | Seek backward (10s / 5s) |
+| L / → | Seek forward (10s / 5s) |
+| ↑ / ↓ | Volume +/− 5% |
+| M | Toggle mute |
+| > / . | Speed +0.25× |
+| < / , | Speed −0.25× |
+
+## Styles API
+
+`Audio` supports the Mantine [Styles API](https://mantine.dev/styles/styles-api/). You can target every part of the compound (root, controls, controlBar, playButton, timeline, waveform, spectrum, …) with `classNames` and `styles` props, or override CSS variables with `vars`.
+
+```tsx
+import { Audio } from '@gfazioli/mantine-audio';
+
+function Demo() {
+  return <Audio src="/audio/showcase.mp3" />;
+}
+```
+
+## Use cases
+
+Real-world layouts assembled from `size` + `variant` + compound sub-components:
+
+```tsx
+import { Audio } from '@gfazioli/mantine-audio';
+import { Avatar, Group, Stack, Text } from '@mantine/core';
+
+// 1. Inline chat message
+<Audio size="xs" variant="minimal" src="/voice-message.mp3" />
+
+// 2. Card with cover + waveform (podcast)
+<Group wrap="nowrap" align="flex-start">
+  <Avatar src="/cover.jpg" size={80} radius="md" />
+  <Stack gap={4} style={{ flex: 1 }}>
+    <Text fw={600}>Episode title</Text>
+    <Text fz="xs" c="dimmed">Podcast name · 32:14</Text>
+    <Audio size="sm" src="/episode.mp3">
+      <Audio.Waveform height={48} />
+      <Audio.Controls />
+    </Audio>
+  </Stack>
+</Group>
+
+// 3. Sticky mini player (place inside a fixed positioned wrapper)
+<Audio size="sm" variant="minimal" src="/track.mp3" />
+
+// 4. Studio scrub with big waveform + scrubSound
+<Audio size="xl" src="/track.mp3" scrubSound>
+  <Audio.Waveform height={120} mirrorGap={2} />
+  <Audio.Controls />
+</Audio>
+```
+
+## Props
+
+### Audio props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `asBackground` | `boolean` | - | Convenience preset for using the player as a section / page background ambient track. When `true`: - positions itself absolutely (`position: absolute; inset: 0`) to fill its parent - disables `controls`, `shortcuts` *as defaults* - renders a small floating mute toggle (unless `backgroundMuteButton={false}`) |
+| `autoPlay` | `boolean` | - | Auto-play (browsers usually require `muted` for this to work) |
+| `backgroundMuteButton` | `boolean` | `true` | When `asBackground` is `true`, render a small floating mute toggle so users can opt in/out of audio. Default `true`. |
+| `color` | `MantineColor` | `'blue'` | Theme color used for the timeline fill, thumb and active states |
+| `controls` | `boolean` | - | Render the default control bar; set to `false` to bring your own children |
+| `crossOrigin` | `"" \| "anonymous" \| "use-credentials"` | `'anonymous'` | CORS mode forwarded to the `<audio>` element. Set to `'anonymous'` (default) so the Web Audio API can decode peaks and connect a MediaElementSource on remote files. |
+| `currentTime` | `number` | - | Controlled current time (seconds) |
+| `disableWebAudio` | `boolean` | - | Disable Web Audio API initialisation entirely (peaks + spectrum disabled). |
+| `fallbackSrc` | `string` | - | URL shown as a last-resort fallback if every entry in `src` / `sources` fails to load at runtime (fires the `error` event on `<audio>`). Mirrors the equivalent prop on Mantine `Image`. |
+| `fftSize` | `number` | `256` | FFT size for the spectrum analyser. Default `256`. |
+| `loop` | `boolean` | - | Loop on end |
+| `muted` | `boolean` | - | Mute initially |
+| `onCurrentTimeChange` | `(currentTime: number) => void` | - | Called when the current time changes |
+| `onEnded` | `() => void` | - | Called when the audio ends |
+| `onError` | `(error: MediaError \| null) => void` | - | Called when an error occurs on the underlying `<audio>` element |
+| `onPlayChange` | `(playing: boolean) => void` | - | Called when play state changes |
+| `onPlaybackRateChange` | `(rate: number) => void` | - | Called when the playback rate changes |
+| `onVolumeChange` | `(volume: number) => void` | - | Called when the volume changes |
+| `playbackRate` | `number` | - | Controlled playback rate |
+| `playing` | `boolean` | - | Controlled playing state |
+| `preload` | `"metadata" \| "none" \| "auto"` | `'metadata'` | Preload hint forwarded to the `<audio>` element |
+| `radius` | `MantineRadius \| number` | `'md'` | Border radius applied to the container |
+| `scrubSound` | `boolean` | - | Default `scrubSound` value propagated to `Audio.Timeline` and `Audio.Waveform` children. When `true`, the audio keeps playing during a seek-drag and the user hears short snippets as the cursor moves (Audacity / Adobe Audition style). Individual children can still override via their own `scrubSound` prop. Default `false`. |
+| `shortcuts` | `boolean` | - | Enable keyboard shortcuts when the player is focused (Space/K, J/L, ←/→, ↑/↓, M, > <) |
+| `size` | `MantineSize \| (string & {})` | `'md'` | Size scale for control elements |
+| `sources` | `AudioSource[]` | - | Multiple `<source>` entries for cross-browser / codec / adaptive-bitrate delivery. When set, replaces the single `src` and the browser picks the first entry it can play via `canPlayType()`. Example: ```tsx <Audio sources={[ { src: '/track.aac', type: 'audio/aac' }, { src: '/track.ogg', type: 'audio/ogg' }, { src: '/track.mp3', type: 'audio/mpeg' }, ]} /> ``` |
+| `src` | `string` | - | Audio source URL. Mutually exclusive with `sources` — if both are set, `sources` wins. |
+| `tracks` | `AudioTextTrack[]` | - | WebVTT text tracks, rendered as `<track>` children of the `<audio>` element. This is the only way to attach them: `children` are the control-bar slot and render *outside* the media element, so a `<track>` placed there would never reach it. Unlike `<video>`, **the browser will not display these** — an `<audio>` element has no surface to paint cues on. Render `<Audio.Captions />` (or read `activeCueText` from `useAudio`) to actually show the text, and `<Audio.CaptionsButton />` to let the listener toggle it. ```tsx <Audio src="/talk.mp3" tracks={[{ src: '/talk-en.vtt', srcLang: 'en', label: 'English' }]}> <Audio.Captions /> <Audio.Controls /> </Audio> ``` |
+| `volume` | `number` | - | Controlled volume (0..1) |
+| `waveformSamples` | `number` | `512` | Number of samples for the waveform peaks. Default `512`. Set to `0` to disable peaks. |
+
+### AudioCaptions props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `keepSpace` | `boolean` | `false` | Keep the box in the layout when there is no cue to show, instead of unmounting it. Use this when captions sit above a waveform and you would rather not have the surrounding content move as lines come and go. |
+| `placeholder` | `React.ReactNode` | `null` | Rendered while captions are enabled but no cue is active — between lines, or before playback reaches the first one. Defaults to nothing, which keeps the layout from jumping. |
+
+### AudioCaptionsButton props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `disableLabel` | `string` | `Disable captions` | Tooltip and `aria-label` used while captions are on. |
+| `enableLabel` | `string` | `Enable captions` | Tooltip and `aria-label` used while captions are off. |
+
+### AudioControls props
+
+The props of `AudioControls` are not listed here: read its type in `node_modules/@gfazioli/mantine-audio/dist/types`.
+
+### AudioPlayButton props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `pauseLabel` | `string` | `Pause` | - |
+| `playLabel` | `string` | `Play` | - |
+
+### AudioTimeline props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `liveScrub` | `boolean` | `true` | Live-scrub the audio while dragging the timeline thumb — the underlying `<audio>` element seeks to the new position on every change. The player is paused for the duration of the drag and resumes automatically on release if it was playing. Default `true`. |
+| `scrubSound` | `boolean` | - | When `true`, keep the audio playing during a live scrub instead of pausing it. The user hears short snippets of audio as the thumb moves across the timeline — classic "scrub preview" found in audio editors (Audacity, Adobe Audition). Has no effect when `liveScrub={false}`. Default `false`. |
+| `sliderProps` | `Partial<Omit<SliderProps, "onChange" \| "value" \| "onChangeEnd" \| "max" \| "min">>` | - | Slider props forwarded to the underlying Mantine Slider |
+
+### AudioTimeDisplay props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `format` | `AudioTimeDisplayFormat` | `current/duration` | Display format. Default `'current/duration'`. |
+
+### AudioMuteButton props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `muteLabel` | `string` | `Mute` | - |
+| `unmuteLabel` | `string` | `Unmute` | - |
+
+### AudioSkipButton props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `icon` | `React.ReactNode` | - | Override the displayed icon |
+| `label` | `string` | - | Tooltip label override |
+| `seconds` | `number` | `10` | Seconds to skip. Negative = backward, positive = forward. Default `10`. |
+
+### AudioVolumeSlider props
+
+The props of `AudioVolumeSlider` are not listed here: read its type in `node_modules/@gfazioli/mantine-audio/dist/types`.
+
+### AudioSpeedControl props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `menuProps` | `Partial<MenuProps>` | - | Mantine Menu props forwarded to the underlying Menu |
+| `speeds` | `number[]` | `[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]` | Available playback speeds. Default `[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]`. |
+
+### AudioWaveform props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `barGap` | `number` | `2` | Gap between bars in pixels. Default `2`. |
+| `barRadius` | `number` | `1` | Border radius applied to every bar in pixels. Default `1`. Set to `0` for square bars. |
+| `barWidth` | `number` | - | Bar width in pixels. If undefined, bars expand to fill the canvas based on peaks length. |
+| `color` | `MantineColor` | - | Override the bar color for the *played* portion independently of the parent `<Audio>` color. Accepts any Mantine theme color or raw CSS color string. Defaults to the parent player's `--audio-color`. |
+| `height` | `number` | `64` | Height of the waveform canvas in pixels. Default `64`. |
+| `interactive` | `boolean` | `true` | Click/drag on the waveform to seek. Default `true`. When `false`, the waveform is purely decorative. |
+| `mirror` | `boolean` | `true` | Render bars symmetrically around the vertical center (top + mirrored bottom). Default `true` — gives the classic audio editor look. Set to `false` for a bottom-anchored bar chart look. |
+| `mirrorGap` | `number` | `0` | Gap in pixels between the top half and the bottom half of each mirrored bar. Default `0` (bars touch the centerline — continuous look like Audacity). Increase to show a visible center divider. |
+| `radius` | `MantineRadius \| number` | - | Border radius of the container. |
+| `scrubSound` | `boolean` | - | When `true`, keep the audio playing during a drag instead of pausing it. The user hears short snippets of audio as the mouse moves across the waveform — classic "scrub preview" found in audio editors. Default `false`. |
+
+### AudioSpectrum props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `barCount` | `number` | `32` | Number of frequency bars to display. Default `32`. |
+| `barGap` | `number` | `2` | Gap between bars in pixels. Default `2`. |
+| `barRadius` | `number` | `2` | Border radius applied to every bar in pixels. Default `2`. Set to `0` for square bars. |
+| `color` | `MantineColor` | - | Override the bar color independently of the parent `<Audio>` color. Accepts any Mantine theme color name or raw CSS color string. Defaults to the parent player's `--audio-spectrum-bar-color` (which in turn defaults to the parent `color` prop). |
+| `colorMode` | `"gradient" \| "solid" \| "primary"` | `solid` | Color mode: - `'solid'` (alias `'primary'`) — every bar uses the same color - `'gradient'` — vertical gradient from the bar color (top) to transparent (bottom) Default `'solid'`. |
+| `height` | `number` | `64` | Height of the spectrum canvas in pixels. Default `64`. |
+| `mirror` | `boolean` | `false` | Render bars symmetrically around the vertical center (top + mirrored bottom), classic equalizer look. Default `false`. |
+| `radius` | `MantineRadius \| number` | - | Border radius of the container. |
+| `smoothing` | `number` | `0.6` | Smoothing factor [0..1] applied between frames. Default `0.6`. |
+
+## Styles API reference
+
+### Audio Styles API reference
+
+**Audio selectors**
+
+| Selector | Static selector | Description |
+| --- | --- | --- |
+| root | `.mantine-Audio-root` | Root element (the player container) |
+| audio | `.mantine-Audio-audio` | Hidden native <audio> element |
+| controls | `.mantine-Audio-controls` | Controls wrapper holding the control bar |
+| controlBar | `.mantine-Audio-controlBar` | Horizontal control bar inside the controls wrapper |
+| playButton | `.mantine-Audio-playButton` | Play / pause toggle button |
+| timeline | `.mantine-Audio-timeline` | Timeline (seek bar) container |
+| timelineBuffered | `.mantine-Audio-timelineBuffered` | Buffered range indicator over the timeline |
+| timeDisplay | `.mantine-Audio-timeDisplay` | Current time / duration text element |
+| muteButton | `.mantine-Audio-muteButton` | Mute / unmute toggle button |
+| skipButton | `.mantine-Audio-skipButton` | Forward / backward skip button |
+| volumeSlider | `.mantine-Audio-volumeSlider` | Volume slider element (0–100%) |
+| speedControl | `.mantine-Audio-speedControl` | Playback speed control trigger |
+| waveform | `.mantine-Audio-waveform` | Waveform visualisation container |
+| waveformCanvas | `.mantine-Audio-waveformCanvas` | <canvas> element rendering the waveform bars |
+| waveformHover | `.mantine-Audio-waveformHover` | Vertical hover indicator line on the waveform |
+| spectrum | `.mantine-Audio-spectrum` | Live spectrum analyser container |
+| spectrumCanvas | `.mantine-Audio-spectrumCanvas` | <canvas> element rendering the frequency bars |
+| captions | `.mantine-Audio-captions` | Box rendering the active caption cue — no browser paints cues for `<audio>` |
+| captionsButton | `.mantine-Audio-captionsButton` | Toggle for the caption tracks; hidden when the player has none |
+| backgroundMuteButton | `.mantine-Audio-backgroundMuteButton` | Floating mute toggle rendered when `asBackground` is true |
+
+**Audio CSS variables**
+
+| Selector | Variable | Description |
+| --- | --- | --- |
+| root | `--audio-color` | Primary color used for the timeline fill, thumb and accents |
+| root | `--audio-radius` | Border radius of the player container |
+| root | `--audio-bg` | Background color of the player container |
+| root | `--audio-text-color` | Color of text elements inside the player |
+| root | `--audio-timeline-color` | Color of the played portion of the timeline |
+| root | `--audio-timeline-thumb-color` | Color of the timeline thumb |
+| root | `--audio-waveform-color` | Color of the unplayed waveform bars |
+| root | `--audio-waveform-played-color` | Color of the played waveform bars |
+| root | `--audio-spectrum-bar-color` | Color of the spectrum analyser bars |
+
+**Audio data attributes**
+
+| Selector | Attribute | Condition | Value |
+| --- | --- | --- | --- |
+| root | `data-variant` | Based on `variant` prop | overlay \| minimal \| floating \| bordered |
+| root | `data-playing` | The player is currently playing | - |
+| root | `data-paused` | The player is paused (and not ended) | - |
+| root | `data-ended` | Playback has reached the end of the track | - |
+| root | `data-as-background` | `asBackground` prop is true | - |
