@@ -7,8 +7,8 @@ import { Audio } from '@gfazioli/mantine-audio';
 
 function Demo() {
   return (
-    <Audio src="/audio/topcat.mp3" variant="floating"{{audioProps}}>
-      <Audio.Waveform{{waveformProps}} />
+    <Audio src="/audio/topcat.mp3" variant="floating">
+      <Audio.Waveform{{props}} />
       <Audio.Controls />
     </Audio>
   );
