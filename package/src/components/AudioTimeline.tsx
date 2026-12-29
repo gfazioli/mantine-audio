@@ -1,7 +1,7 @@
 import { Box, Slider, useDirection, type BoxProps, type SliderProps } from '@mantine/core';
 import React, { forwardRef, useCallback, useEffect, useRef, useState } from 'react';
 import { useAudioContext } from '../Audio.context';
-import { ARROW_SEEK } from '../shortcuts';
+import { SEEK_LARGE_STEP, SEEK_STEP } from '../shortcuts';
 
 export interface AudioTimelineProps extends Omit<BoxProps, 'onChange'> {
   /** Slider props forwarded to the underlying Mantine Slider */
@@ -35,7 +35,7 @@ export const AudioTimeline = forwardRef<HTMLDivElement, AudioTimelineProps>(
     const rafRef = useRef<number | null>(null);
     const pendingSeekRef = useRef<number | null>(null);
     const { dir } = useDirection();
-    const arrowSeekRef = useRef(0);
+    const keySeekRef = useRef(0);
 
     const max = Number.isFinite(ctx.duration) && ctx.duration > 0 ? ctx.duration : 0;
     const value = scrubbing ?? ctx.currentTime;
@@ -50,21 +50,35 @@ export const AudioTimeline = forwardRef<HTMLDivElement, AudioTimelineProps>(
       []
     );
 
-    // The slider's step suits a drag: ten milliseconds, nothing to see for an arrow key. The slider
-    // still handles the key (focus, `disabled`), and the two handlers below change how far it goes.
-    // A caller who sets `step`, or keeps the slider on its marks, has already said how far.
-    const { step: ownStep, restrictToMarks, disabled } = restSliderProps;
+    // The slider's step suits a drag: ten milliseconds, nothing to see for a key. The slider still
+    // handles the key (focus, `disabled`), and the two handlers below change how far it goes. A
+    // caller who sets a step, or keeps the slider on its marks, has already said how far.
     const handleKeyDownCapture = (event: React.KeyboardEvent) => {
-      const forward = dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
-      const isArrow = event.key.startsWith('Arrow');
-      const isForward = event.key === 'ArrowUp' || event.key === forward;
-      const usesArrowSeek = isArrow && ownStep === undefined && !restrictToMarks && !disabled;
-      arrowSeekRef.current = usesArrowSeek ? (isForward ? ARROW_SEEK : -ARROW_SEEK) : 0;
+      const { step, largeStep, restrictToMarks, disabled } = restSliderProps;
+      const isLarge = event.shiftKey || event.key.startsWith('Page');
+      const isSetByCaller = step !== undefined || (isLarge && largeStep !== undefined);
+      const [back, forward] =
+        dir === 'rtl' ? ['ArrowRight', 'ArrowLeft'] : ['ArrowLeft', 'ArrowRight'];
+      const seconds: Record<string, number> = {
+        [back]: -SEEK_STEP,
+        [forward]: SEEK_STEP,
+        ArrowDown: -SEEK_STEP,
+        ArrowUp: SEEK_STEP,
+        PageDown: -SEEK_LARGE_STEP,
+        PageUp: SEEK_LARGE_STEP,
+      };
+      keySeekRef.current =
+        isSetByCaller || restrictToMarks || disabled ? 0 : (seconds[event.key] ?? 0);
+    };
+
+    // The first Mantine 9 sliders do not know Page Up and Page Down: nothing may be left for a drag.
+    const handleKeyDown = () => {
+      keySeekRef.current = 0;
     };
 
     const handleChange = useCallback(
       (v: number) => {
-        if (arrowSeekRef.current) {
+        if (keySeekRef.current) {
           return;
         }
         if (!isScrubbingRef.current) {
@@ -103,9 +117,9 @@ export const AudioTimeline = forwardRef<HTMLDivElement, AudioTimelineProps>(
 
     const handleChangeEnd = useCallback(
       (v: number) => {
-        if (arrowSeekRef.current) {
-          ctx.seekBy(arrowSeekRef.current);
-          arrowSeekRef.current = 0;
+        if (keySeekRef.current) {
+          ctx.seekBy(keySeekRef.current);
+          keySeekRef.current = 0;
           return;
         }
         if (rafRef.current !== null) {
@@ -135,6 +149,7 @@ export const AudioTimeline = forwardRef<HTMLDivElement, AudioTimelineProps>(
         ref={ref}
         {...ctx.getStyles('timeline')}
         onKeyDownCapture={handleKeyDownCapture}
+        onKeyDown={handleKeyDown}
         {...others}
       >
         <Box
