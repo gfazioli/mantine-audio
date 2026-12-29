@@ -39,6 +39,7 @@ Yarn workspaces monorepo with two workspaces: `package/` (npm package) and `docs
 - `Audio.story.tsx` — Storybook stories
 - `use-audio.ts` — Headless `useAudio` hook returning state + actions + Web Audio context. Handles event listeners on the `<audio>` element, decodes peaks via `decodeAudioData`, lazy-creates the `AudioContext` + `MediaElementAudioSourceNode` + `AnalyserNode` on first play.
 - `Audio.context.ts` — Internal context shared with compound sub-components
+- `shortcuts.ts` — `isKeyTaken`: which keys the player's shortcuts must leave to the focused control or to the browser
 - `captions.ts` — Pure helpers deriving caption state from a `TextTrackList` (`getCaptionTracks`, `isCaptionsActive`, `readActiveCueText`). Kept free of the DOM on purpose: jsdom stubs the TextTrack API, so this is the only way the cue logic gets real test coverage (see Testing).
 - `components/` — Twelve compound sub-components:
   - **Core**: `AudioPlayButton`, `AudioMuteButton`, `AudioSkipButton`, `AudioTimeDisplay`, `AudioTimeline`, `AudioControls`

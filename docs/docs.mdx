@@ -301,6 +301,20 @@ When `shortcuts` is `true` (default) and the player is focused:
   </Table.Tbody>
 </Table>
 
+A key that the focused control already uses is left to that control: the arrows move a focused slider, Space presses a focused button, and an open menu keeps every key. A key pressed with Cmd, Ctrl or Alt is left to the browser.
+
+## Accessibility
+
+- The two sliders are named "Seek" and "Volume". Change the names with `aria-label`, on `sliderProps` for the timeline and on the component for the volume:
+
+```tsx
+<Audio.Timeline sliderProps={{ 'aria-label': 'Episode position' }} />
+<Audio.VolumeSlider aria-label="Episode volume" />
+```
+
+- The buttons are named after what they do, and the mute and captions buttons say whether they are pressed
+- `Audio.Captions` is a polite live region: a screen reader announces each cue as it comes
+
 ## Styles API
 
 `Audio` supports the Mantine [Styles API](https://mantine.dev/styles/styles-api/). You can target every part of the compound (root, controls, controlBar, playButton, timeline, waveform, spectrum, …) with `classNames` and `styles` props, or override CSS variables with `vars`.

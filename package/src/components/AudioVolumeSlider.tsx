@@ -8,7 +8,7 @@ export interface AudioVolumeSliderProps extends Omit<
 > {}
 
 export const AudioVolumeSlider = forwardRef<HTMLDivElement, AudioVolumeSliderProps>(
-  ({ ...others }, ref) => {
+  ({ 'aria-label': ariaLabel = 'Volume', ...others }, ref) => {
     const ctx = useAudioContext();
     const value = ctx.muted ? 0 : Math.round(ctx.volume * 100);
 
@@ -30,7 +30,8 @@ export const AudioVolumeSlider = forwardRef<HTMLDivElement, AudioVolumeSliderPro
         label={(v) => `${v}%`}
         showLabelOnHover
         size="xs"
-        aria-label="Volume"
+        // The name goes on the thumb, the element that takes the focus and has the slider's role.
+        thumbLabel={ariaLabel}
         styles={{
           bar: { backgroundColor: 'var(--audio-color)' },
           thumb: {
