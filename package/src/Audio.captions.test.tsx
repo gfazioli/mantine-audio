@@ -479,160 +479,201 @@ describe('Audio.Captions with tracks changed after mount', () => {
 });
 
 describe("The listener's choice of captions", () => {
-  const TRACKS = [
-    { src: '/en.vtt', srcLang: 'en', default: true },
-    { src: '/it.vtt', srcLang: 'it' },
-  ];
-  const episode = (english = 'disabled', italian = 'disabled') => [
-    new FakeTextTrack('captions', english, null, 'en'),
-    new FakeTextTrack('captions', italian, null, 'it'),
-  ];
-  const modes = (tracks: FakeTextTrack[]) => tracks.map((track) => track.mode);
-  const press = (label: string) => userEvent.click(screen.getByLabelText(label));
-  let now = 0;
+  const episode = (...languages: string[]) =>
+    languages.map((language) => new FakeTextTrack('captions', 'disabled', null, language));
+  /** The languages that are on, with the mode of each. */
+  const on = (tracks: FakeTextTrack[]) =>
+    tracks.filter((track) => track.mode !== 'disabled').map((t) => `${t.language}:${t.mode}`);
 
-  beforeEach(() => {
-    now = 1000;
-    jest.spyOn(performance, 'now').mockImplementation(() => now);
-  });
-  afterEach(() => jest.restoreAllMocks());
-
-  /** Plays the first episode and returns what changes it, each step as a browser reports it. */
-  function play(first: FakeTextTrack[]) {
+  /** A player, with each step reported as a browser reports it. */
+  function play(first: FakeTextTrack[], defaultLanguage?: string) {
+    let count = 0;
+    let setTracks: (tracks: AudioTextTrack[]) => void;
+    const entries = (tracks: FakeTextTrack[], isDefault?: string) => {
+      count += 1;
+      return tracks.map(({ language }) => ({
+        src: `/${count}-${language}.vtt`,
+        srcLang: language,
+        default: language === isDefault,
+      }));
+    };
+    const initial = entries(first, defaultLanguage);
+    function Player() {
+      const [tracks, set] = useState<AudioTextTrack[]>(initial);
+      setTracks = set;
+      return <Audio src="/a.mp3" tracks={tracks} />;
+    }
     const list = installTracks(first);
-    render(<Audio src="/a.mp3" tracks={TRACKS} />);
-    now += 5000;
-    const report = () => act(() => void list.dispatchEvent(new Event('change')));
+    render(<Player />);
+    linkElements(...first);
+    const reportChange = () => act(() => void list.dispatchEvent(new Event('change')));
+
     return {
-      next(tracks: FakeTextTrack[]) {
+      /** Chromium and Safari do this when a track arrives, and Safari at the first play too. */
+      browserTurnsOnDefault() {
+        document.querySelectorAll('audio > track').forEach((element) => {
+          if ((element as HTMLTrackElement).default) {
+            (element as HTMLTrackElement).track.mode = 'showing';
+          }
+        });
+        reportChange();
+      },
+      async press(label: string) {
+        await userEvent.click(screen.getByLabelText(label));
+        reportChange();
+      },
+      next(tracks: FakeTextTrack[], isDefault?: string, isChangePending = false) {
+        act(() => setTracks(entries(tracks, isDefault)));
         linkElements(...tracks);
-        list.set([]);
-        list.set(tracks);
+        list.set(tracks, isChangePending);
+        reportChange();
         return tracks;
       },
-      /** Chromium and Safari turn a `default` track on by themselves, right after it arrives. */
-      browserTurnsOn(track: FakeTextTrack) {
-        now += 3;
-        track.mode = 'showing';
-        report();
+      keepOnly(tracks: FakeTextTrack[]) {
+        list.set(tracks);
+        reportChange();
       },
       /** A menu of the page's own, which sets the modes with no word to the player. */
-      pageSelects(tracks: FakeTextTrack[], selected?: FakeTextTrack, after = 5000) {
-        now += after;
+      pageSelects(tracks: FakeTextTrack[], language?: string, mode = 'hidden') {
         tracks.forEach((track) => {
-          track.mode = track === selected ? 'hidden' : 'disabled';
+          track.mode = track.language === language ? mode : 'disabled';
         });
-        report();
+        reportChange();
       },
     };
   }
 
   it('turns back on only the track that was on', async () => {
-    const tracks = episode('showing');
-    play(tracks);
+    const tracks = episode('en', 'it');
+    const player = play(tracks, 'en');
+    player.browserTurnsOnDefault();
+    expect(on(tracks)).toEqual(['en:showing']);
 
-    await press('Disable captions');
-    expect(modes(tracks)).toEqual(['disabled', 'disabled']);
-    await press('Enable captions');
+    await player.press('Disable captions');
+    expect(on(tracks)).toEqual([]);
+    await player.press('Enable captions');
 
-    expect(modes(tracks)).toEqual(['hidden', 'disabled']);
+    expect(on(tracks)).toEqual(['en:hidden']);
   });
 
   it('keeps captions on, in the same language, in the next episodes', async () => {
-    const first = episode('disabled', 'hidden');
+    const first = episode('en', 'it');
     const player = play(first);
-    await press('Disable captions');
-    await press('Enable captions');
+    player.pageSelects(first, 'it');
+    await player.press('Disable captions');
+    await player.press('Enable captions');
 
-    const second = player.next(episode());
-    expect(modes(second)).toEqual(['disabled', 'hidden']);
+    const second = player.next(episode('en', 'it'), 'en');
+    player.browserTurnsOnDefault();
+    expect(on(second)).toEqual(['it:hidden']);
     expect(screen.getByLabelText('Disable captions')).toBeTruthy();
 
-    player.browserTurnsOn(second[0]);
-    expect(modes(second)).toEqual(['disabled', 'hidden']);
-
-    expect(modes(player.next(episode()))).toEqual(['disabled', 'hidden']);
+    expect(on(player.next(episode('en', 'it')))).toEqual(['it:hidden']);
   });
 
-  it('turns on the `default` track when the next episode lacks the language', async () => {
-    const player = play([new FakeTextTrack('captions', 'disabled', null, 'fr')]);
-    await press('Enable captions');
+  it('goes back to the language of the listener after an episode without it', async () => {
+    const player = play(episode('it'));
+    await player.press('Enable captions');
 
-    expect(modes(player.next(episode()))).toEqual(['hidden', 'disabled']);
+    expect(on(player.next(episode('fr', 'en'), 'en'))).toEqual(['en:hidden']);
+    await player.press('Disable captions');
+    await player.press('Enable captions');
+
+    expect(on(player.next(episode('en', 'it'), 'en'))).toEqual(['it:hidden']);
   });
 
-  it('keeps captions off when the browser turns on the `default` track of the next episode', async () => {
-    const player = play(episode('showing'));
-    await press('Disable captions');
+  it('keeps captions off when the next episode has a `default` track', async () => {
+    const player = play(episode('en', 'it'), 'en');
+    player.browserTurnsOnDefault();
+    await player.press('Disable captions');
 
-    const second = player.next(episode());
-    player.browserTurnsOn(second[0]);
+    const second = player.next(episode('en', 'it'), 'en');
+    player.browserTurnsOnDefault();
 
-    expect(modes(second)).toEqual(['disabled', 'disabled']);
+    expect(on(second)).toEqual([]);
     expect(screen.getByLabelText('Enable captions')).toBeTruthy();
   });
 
+  it('keeps captions off at the first play, when Safari looks for a `default` track again', async () => {
+    const tracks = episode('en', 'it');
+    const player = play(tracks, 'en');
+    player.browserTurnsOnDefault();
+    await player.press('Disable captions');
+
+    player.browserTurnsOnDefault();
+
+    expect(on(tracks)).toEqual([]);
+  });
+
+  it('turns on another track when the one being read goes', async () => {
+    const [english, italian] = episode('en', 'it');
+    const player = play([english, italian]);
+    player.pageSelects([english, italian], 'it');
+    await player.press('Disable captions');
+    await player.press('Enable captions');
+
+    player.keepOnly([english]);
+
+    expect(on([english])).toEqual(['en:hidden']);
+  });
+
   it('leaves the browser alone when no choice was made', () => {
-    const player = play(episode('showing'));
+    const player = play(episode('en', 'it'), 'en');
+    player.browserTurnsOnDefault();
 
-    const second = player.next(episode());
-    expect(modes(second)).toEqual(['hidden', 'disabled']);
-    player.browserTurnsOn(second[0]);
+    const second = player.next(episode('en', 'it'), 'it');
+    expect(on(second)).toEqual(['it:hidden']);
+    player.browserTurnsOnDefault();
 
-    expect(modes(second)).toEqual(['showing', 'disabled']);
+    expect(on(second)).toEqual(['it:showing']);
   });
 
   it("leaves the modes to a page with its own menu that never uses the player's", () => {
-    const first = episode('showing');
-    const player = play(first);
+    const first = episode('en', 'it');
+    const player = play(first, 'en');
     player.pageSelects(first);
 
-    expect(modes(player.next(episode('disabled', 'hidden')))).toEqual(['disabled', 'hidden']);
+    const second = player.next(episode('en', 'it'));
+    expect(on(second)).toEqual([]);
+    player.pageSelects(second, 'it', 'showing');
+    expect(on(second)).toEqual(['it:showing']);
   });
 
-  it("follows the page's own menu once a choice was made", async () => {
-    const first = episode('showing');
-    const player = play(first);
-    await press('Disable captions');
-    player.pageSelects(first, first[1]);
+  it.each(['hidden', 'showing'])(
+    "follows the page's own menu once a choice was made, in `%s` mode",
+    async (mode) => {
+      const first = episode('en', 'it');
+      const player = play(first, 'en');
+      player.browserTurnsOnDefault();
+      await player.press('Disable captions');
+      player.pageSelects(first, 'it', mode);
+      expect(on(first)).toEqual([`it:${mode}`]);
 
-    const second = player.next(episode());
-    expect(modes(second)).toEqual(['disabled', 'hidden']);
+      const second = player.next(episode('en', 'it'), 'en');
+      expect(on(second)).toEqual(['it:hidden']);
 
-    player.pageSelects(second);
-    expect(modes(player.next(episode()))).toEqual(['disabled', 'disabled']);
-  });
-
-  it('follows a page that picks a track as soon as the episode starts', async () => {
-    const player = play(episode('showing'));
-    await press('Disable captions');
-
-    const second = player.next(episode());
-    player.pageSelects(second, second[1], 100);
-
-    expect(modes(second)).toEqual(['disabled', 'hidden']);
-    expect(modes(player.next(episode()))).toEqual(['disabled', 'hidden']);
-  });
+      player.pageSelects(second);
+      expect(on(player.next(episode('en', 'it'), 'en'))).toEqual([]);
+    }
+  );
 
   it('keeps the choice when the tracks change in the same handler', async () => {
-    const list = installTracks(episode());
-    render(<Audio src="/a.mp3" tracks={TRACKS} />);
-    await press('Enable captions');
+    const player = play(episode('en', 'it'));
+    await player.press('Enable captions');
 
     // The browser reports the change of mode when the tracks it was about are already gone.
-    const second = episode();
-    list.set(second, true);
+    const second = player.next(episode('en', 'it'), undefined, true);
 
-    expect(modes(second)).toEqual(['hidden', 'disabled']);
+    expect(on(second)).toEqual(['en:hidden']);
   });
 
   it('keeps the choice over an episode with no tracks', async () => {
-    const player = play(episode());
-    await press('Enable captions');
+    const player = play(episode('en', 'it'));
+    await player.press('Enable captions');
 
     player.next([]);
 
-    expect(modes(player.next(episode()))).toEqual(['hidden', 'disabled']);
+    expect(on(player.next(episode('en', 'it')))).toEqual(['en:hidden']);
   });
 });
 

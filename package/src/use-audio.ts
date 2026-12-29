@@ -123,35 +123,43 @@ function isOpaqueSource(audio: HTMLAudioElement): boolean {
   }
 }
 
-/** How long after a track arrives a `showing` one is taken for the browser's own doing. */
-const TRACK_ARRIVAL_MS = 250;
-
-/** What the listener asked for, and the track they last read, which may be gone by now. */
 interface CaptionsChoice {
   on: boolean;
-  lastRead: TextTrack | undefined;
+  /** The track the listener last read. It may be gone by now. */
+  lastRead?: TextTrack;
+  /** The track the player turned on for them, which may be in another language. */
+  applied?: TextTrack;
 }
+
+/** The tracks that were `default` until `applyCaptionsChoice` took the attribute away. */
+const formerDefaults = new WeakSet<TextTrack>();
 
 function isDefaultTrack(audio: HTMLAudioElement, track: TextTrack): boolean {
-  return Array.from(audio.querySelectorAll('track')).some(
-    (element) => element.track === track && element.default
+  return (
+    formerDefaults.has(track) ||
+    Array.from(audio.querySelectorAll('track')).some(
+      (element) => element.track === track && element.default
+    )
   );
 }
 
-function nextCaptionsChoice(
-  on: boolean,
-  tracks: readonly TextTrack[],
-  previous: CaptionsChoice | null
-): CaptionsChoice {
-  return { on, lastRead: getActiveCaptionTrack(tracks) ?? previous?.lastRead };
-}
-
-function applyCaptionsChoice(audio: HTMLAudioElement, { on, lastRead }: CaptionsChoice) {
+/**
+ * Chromium and Safari turn a `default` track on by themselves when it arrives, and Safari does it
+ * again at the first play, whatever the listener had chosen. With no `default` left they do not.
+ */
+function applyCaptionsChoice(audio: HTMLAudioElement, choice: CaptionsChoice) {
   const tracks = getCaptionTracks<TextTrack>(audio.textTracks);
-  selectCaptionTrack(
-    tracks,
-    on ? pickCaptionTrack(tracks, lastRead, (track) => isDefaultTrack(audio, track)) : undefined
-  );
+  audio.querySelectorAll('track').forEach((element) => {
+    if (element.default && tracks.includes(element.track)) {
+      formerDefaults.add(element.track);
+      element.default = false;
+    }
+  });
+  choice.applied = choice.on
+    ? pickCaptionTrack(tracks, choice.lastRead, (track) => isDefaultTrack(audio, track))
+    : undefined;
+  choice.lastRead ??= choice.applied;
+  selectCaptionTrack(tracks, choice.applied);
 }
 
 export function useAudio(options: UseAudioOptions = {}): UseAudioReturn {
@@ -182,7 +190,6 @@ export function useAudio(options: UseAudioOptions = {}): UseAudioReturn {
   const [captionsEnabled, setCaptionsEnabled] = useState(false);
   const [activeCueText, setActiveCueText] = useState<string | null>(null);
   const captionsChoiceRef = useRef<CaptionsChoice | null>(null);
-  const tracksArrivedAtRef = useRef(-Infinity);
 
   const optionsRef = useRef(options);
   optionsRef.current = options;
@@ -603,38 +610,26 @@ export function useAudio(options: UseAudioOptions = {}): UseAudioReturn {
       setActiveCueText(readActiveCueText(cueTracks));
     };
 
-    // Chromium and Safari turn a `default` track on by themselves right after it arrives, whatever
-    // the listener had chosen. Firefox does it only for the tracks that are there from the start.
-    const onAddTrack = ({ track }: TrackEvent) => {
-      tracksArrivedAtRef.current = performance.now();
-      const tracks = getCaptionTracks<TextTrack>(audio.textTracks);
-      if (captionsChoiceRef.current) {
-        applyCaptionsChoice(audio, captionsChoiceRef.current);
-      } else if (
-        track &&
-        tracks.includes(track) &&
-        isDefaultTrack(audio, track) &&
-        !isCaptionsActive(tracks)
-      ) {
-        selectCaptionTrack(tracks, track);
-      }
-      syncTracks();
-    };
-
-    // A track that is `showing` right after it arrived was turned on by the browser: the listener's
-    // choice goes back over it. Any other change is the page's own menu, so the choice follows it.
-    const onModeChange = () => {
+    const onTracksChange = () => {
       const choice = captionsChoiceRef.current;
       const tracks = getCaptionTracks<TextTrack>(audio.textTracks);
-      const isByBrowser =
-        performance.now() - tracksArrivedAtRef.current < TRACK_ARRIVAL_MS &&
-        tracks.some((track) => track.mode === 'showing');
-      // Tracks not seen yet: this is a change made to the ones they replace.
-      const isStale = tracks.length === 0 || tracks.some((track) => !cueTracks.includes(track));
-      if (choice && isByBrowser) {
+      const added = tracks.filter((track) => !cueTracks.includes(track));
+      const active = getActiveCaptionTrack(tracks);
+      if (choice && (added.length > 0 || tracks.length !== cueTracks.length)) {
         applyCaptionsChoice(audio, choice);
-      } else if (choice && !isStale) {
-        captionsChoiceRef.current = nextCaptionsChoice(isCaptionsActive(tracks), tracks, choice);
+      } else if (choice && active !== choice.applied) {
+        // Same tracks, and not what the player turned on: the page has a menu of its own.
+        captionsChoiceRef.current = {
+          on: !!active,
+          lastRead: active ?? choice.lastRead,
+          applied: active,
+        };
+      } else if (!choice && !active) {
+        // Firefox leaves off a `default` track that was not there from the start.
+        selectCaptionTrack(
+          tracks,
+          added.find((track) => isDefaultTrack(audio, track))
+        );
       }
       syncTracks();
     };
@@ -644,15 +639,15 @@ export function useAudio(options: UseAudioOptions = {}): UseAudioReturn {
     // jsdom stubs `textTracks` without the EventTarget methods, so these are optional calls rather
     // than a hard dependency — the component must still mount under test.
     const list = audio.textTracks as TextTrackList | undefined;
-    list?.addEventListener?.('addtrack', onAddTrack);
-    list?.addEventListener?.('removetrack', syncTracks);
-    list?.addEventListener?.('change', onModeChange);
+    list?.addEventListener?.('addtrack', onTracksChange);
+    list?.addEventListener?.('removetrack', onTracksChange);
+    list?.addEventListener?.('change', onTracksChange);
 
     return () => {
       unsubscribe();
-      list?.removeEventListener?.('addtrack', onAddTrack);
-      list?.removeEventListener?.('removetrack', syncTracks);
-      list?.removeEventListener?.('change', onModeChange);
+      list?.removeEventListener?.('addtrack', onTracksChange);
+      list?.removeEventListener?.('removetrack', onTracksChange);
+      list?.removeEventListener?.('change', onTracksChange);
     };
     // `currentSrc` is in the deps because swapping the source replaces the track list.
   }, [currentSrc]);
@@ -666,7 +661,13 @@ export function useAudio(options: UseAudioOptions = {}): UseAudioReturn {
     if (tracks.length === 0) {
       return;
     }
-    const choice = nextCaptionsChoice(on, tracks, captionsChoiceRef.current);
+    const previous = captionsChoiceRef.current;
+    const active = getActiveCaptionTrack(tracks);
+    // A track the player turned on for lack of the listener's language does not replace it.
+    const choice: CaptionsChoice = {
+      on,
+      lastRead: active && active !== previous?.applied ? active : previous?.lastRead,
+    };
     captionsChoiceRef.current = choice;
     applyCaptionsChoice(audio, choice);
     // The `change` event is not guaranteed for a programmatic `mode` assignment, so the derived
