@@ -19,6 +19,7 @@ const CAPTION_KINDS = ['captions', 'subtitles'] as const;
 export interface CaptionTrackLike {
   kind: string;
   mode: string;
+  language?: string;
   /**
    * Deliberately `unknown` rather than a cue type. The DOM's `TextTrackCue` base interface does not
    * declare `text` — only `VTTCue` does — so a `TextTrackCueList` is not assignable to any shape
@@ -61,7 +62,49 @@ export function getCaptionTracks<T extends CaptionTrackLike>(
  * firing `cuechange` altogether.
  */
 export function isCaptionsActive(tracks: readonly CaptionTrackLike[]): boolean {
-  return tracks.some((track) => track.mode !== 'disabled');
+  return getActiveCaptionTrack(tracks) !== undefined;
+}
+
+/** The first caption track that is on, whichever way it was turned on. */
+export function getActiveCaptionTrack<T extends CaptionTrackLike>(
+  tracks: readonly T[]
+): T | undefined {
+  return tracks.find((track) => track.mode !== 'disabled');
+}
+
+/**
+ * The track to turn on for a listener who wants captions: the one they were reading, else its
+ * counterpart in the new list (same language, and same kind when there is one), else the `default`
+ * one, else the first.
+ */
+export function pickCaptionTrack<T extends CaptionTrackLike>(
+  tracks: readonly T[],
+  lastRead: T | undefined,
+  isDefault: (track: T) => boolean
+): T | undefined {
+  const sameLanguage = tracks.filter(
+    (track) => track.language && track.language === lastRead?.language
+  );
+  return (
+    tracks.find((track) => track === lastRead) ??
+    sameLanguage.find((track) => track.kind === lastRead?.kind) ??
+    sameLanguage[0] ??
+    tracks.find(isDefault) ??
+    tracks[0]
+  );
+}
+
+/**
+ * Leaves `selected` as the only caption track that is on, or none of them. Only one at a time: the
+ * cues of every track that is on are read together, so two languages would show on top of each other.
+ */
+export function selectCaptionTrack<T extends CaptionTrackLike>(
+  tracks: readonly T[],
+  selected: T | undefined
+) {
+  tracks.forEach((track) => {
+    track.mode = track === selected ? 'hidden' : 'disabled';
+  });
 }
 
 /**

@@ -148,8 +148,10 @@ cannot be exercised through real markup here. Two things fill the gap: `captions
 the pure derivation, and `Audio.captions.test.tsx` installs a fake `TextTrackList` on
 `HTMLMediaElement.prototype` before render (restored in `afterEach`) to drive the components. What
 neither can prove is that a browser really fires `cuechange` — verify that against a rendered player.
-The browsers also differ on a `default` track added after mount: Safari leaves it off, so `useAudio`
-turns it on from the list's `addtrack`.
+The browsers also differ on a `default` track added after mount: Chromium and Safari turn it on
+themselves, in a `change` a few milliseconds after its `addtrack`; Firefox leaves it off, so
+`useAudio` turns it on. The listener's choice (`captionsChoiceRef`) goes back over both. Playwright's
+WebKit never turns on a `default` track, not even one in the HTML: check captions in the real Safari.
 
 ## Ecosystem
 

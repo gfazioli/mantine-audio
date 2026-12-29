@@ -20,10 +20,12 @@ type Cue = { text: string };
 class FakeTextTrack {
   kind: string;
   mode: string;
+  language: string;
   activeCues: Cue[] | null;
   private handlers = new Map<string, Set<() => void>>();
 
-  constructor(kind = 'captions', mode = 'disabled', cues: Cue[] | null = null) {
+  constructor(kind = 'captions', mode = 'disabled', cues: Cue[] | null = null, language = '') {
+    this.language = language;
     this.kind = kind;
     this.mode = mode;
     this.activeCues = cues;
@@ -58,16 +60,27 @@ class FakeTrackList extends EventTarget {
   [index: number]: FakeTextTrack;
   length = 0;
 
-  set(tracks: FakeTextTrack[]) {
+  set(tracks: FakeTextTrack[], isChangePending = false) {
+    const before = Array.from(this);
     for (let i = 0; i < Math.max(this.length, tracks.length); i += 1) {
       this[i] = tracks[i];
     }
-    const before = this.length;
     this.length = tracks.length;
-    const event = new Event(tracks.length < before ? 'removetrack' : 'addtrack');
-    Object.assign(event, { track: tracks[tracks.length - 1] });
+    // One event for each track, the ones that went first, as in a browser.
+    const report = (type: string, changed: FakeTextTrack[]) =>
+      changed.forEach((track) => this.dispatchEvent(Object.assign(new Event(type), { track })));
     act(() => {
-      this.dispatchEvent(event);
+      if (isChangePending) {
+        this.dispatchEvent(new Event('change'));
+      }
+      report(
+        'removetrack',
+        before.filter((track) => !tracks.includes(track))
+      );
+      report(
+        'addtrack',
+        tracks.filter((track) => !before.includes(track))
+      );
     });
   }
 }
@@ -85,6 +98,13 @@ function installTracks(tracks: FakeTextTrack[] = []) {
     get: () => list,
   });
   return list;
+}
+
+/** jsdom gives a `<track>` no `track`: link the elements to the fake ones, in order. */
+function linkElements(...tracks: FakeTextTrack[]) {
+  document.querySelectorAll('audio > track').forEach((element, index) => {
+    Object.defineProperty(element, 'track', { configurable: true, value: tracks[index] });
+  });
 }
 
 afterEach(() => {
@@ -355,12 +375,6 @@ describe('Audio.Captions with tracks changed after mount', () => {
     return (tracks: AudioTextTrack[]) => act(() => setTracks(tracks));
   }
 
-  /** jsdom gives a `<track>` no `track`: link the element to the fake one. */
-  function linkElement(track: FakeTextTrack) {
-    const element = document.querySelector('audio > track')!;
-    Object.defineProperty(element, 'track', { configurable: true, value: track });
-  }
-
   it('renders the cues of a track added after mount', () => {
     const list = installTracks();
     render(<Audio src="/a.mp3" />);
@@ -401,12 +415,12 @@ describe('Audio.Captions with tracks changed after mount', () => {
     expect(track.listenerCount).toBe(0);
   });
 
-  it('turns on a `default` track added after mount, which Safari leaves off', () => {
+  it('turns on a `default` track added after mount, which Firefox leaves off', () => {
     const list = installTracks();
     renderTracks()([{ src: '/en.vtt', default: true }]);
 
     const track = new FakeTextTrack('captions', 'disabled');
-    linkElement(track);
+    linkElements(track);
     list.set([track]);
 
     expect(track.mode).toBe('hidden');
@@ -421,7 +435,7 @@ describe('Audio.Captions with tracks changed after mount', () => {
     renderTracks()([entry]);
 
     const track = new FakeTextTrack(kind, 'disabled');
-    linkElement(track);
+    linkElements(track);
     list.set([track]);
 
     expect(track.mode).toBe('disabled');
@@ -431,7 +445,7 @@ describe('Audio.Captions with tracks changed after mount', () => {
     const english = new FakeTextTrack('captions', 'hidden');
     const list = installTracks([english]);
     render(<Audio src="/a.mp3" tracks={[{ src: '/en.vtt', default: true }]} />);
-    linkElement(english);
+    linkElements(english);
     await userEvent.click(screen.getByLabelText('Disable captions'));
 
     list.set([english, new FakeTextTrack('subtitles', 'disabled')]);
@@ -446,7 +460,7 @@ describe('Audio.Captions with tracks changed after mount', () => {
     await userEvent.click(screen.getByLabelText('Disable captions'));
 
     const next = new FakeTextTrack('captions', 'disabled');
-    linkElement(next);
+    linkElements(next);
     list.set([next]);
 
     expect(next.mode).toBe('disabled');
@@ -461,6 +475,164 @@ describe('Audio.Captions with tracks changed after mount', () => {
     setTracks([italian]);
 
     expect(document.querySelector('track[srclang="it"]')).toBe(element);
+  });
+});
+
+describe("The listener's choice of captions", () => {
+  const TRACKS = [
+    { src: '/en.vtt', srcLang: 'en', default: true },
+    { src: '/it.vtt', srcLang: 'it' },
+  ];
+  const episode = (english = 'disabled', italian = 'disabled') => [
+    new FakeTextTrack('captions', english, null, 'en'),
+    new FakeTextTrack('captions', italian, null, 'it'),
+  ];
+  const modes = (tracks: FakeTextTrack[]) => tracks.map((track) => track.mode);
+  const press = (label: string) => userEvent.click(screen.getByLabelText(label));
+  let now = 0;
+
+  beforeEach(() => {
+    now = 1000;
+    jest.spyOn(performance, 'now').mockImplementation(() => now);
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  /** Plays the first episode and returns what changes it, each step as a browser reports it. */
+  function play(first: FakeTextTrack[]) {
+    const list = installTracks(first);
+    render(<Audio src="/a.mp3" tracks={TRACKS} />);
+    now += 5000;
+    const report = () => act(() => void list.dispatchEvent(new Event('change')));
+    return {
+      next(tracks: FakeTextTrack[]) {
+        linkElements(...tracks);
+        list.set([]);
+        list.set(tracks);
+        return tracks;
+      },
+      /** Chromium and Safari turn a `default` track on by themselves, right after it arrives. */
+      browserTurnsOn(track: FakeTextTrack) {
+        now += 3;
+        track.mode = 'showing';
+        report();
+      },
+      /** A menu of the page's own, which sets the modes with no word to the player. */
+      pageSelects(tracks: FakeTextTrack[], selected?: FakeTextTrack, after = 5000) {
+        now += after;
+        tracks.forEach((track) => {
+          track.mode = track === selected ? 'hidden' : 'disabled';
+        });
+        report();
+      },
+    };
+  }
+
+  it('turns back on only the track that was on', async () => {
+    const tracks = episode('showing');
+    play(tracks);
+
+    await press('Disable captions');
+    expect(modes(tracks)).toEqual(['disabled', 'disabled']);
+    await press('Enable captions');
+
+    expect(modes(tracks)).toEqual(['hidden', 'disabled']);
+  });
+
+  it('keeps captions on, in the same language, in the next episodes', async () => {
+    const first = episode('disabled', 'hidden');
+    const player = play(first);
+    await press('Disable captions');
+    await press('Enable captions');
+
+    const second = player.next(episode());
+    expect(modes(second)).toEqual(['disabled', 'hidden']);
+    expect(screen.getByLabelText('Disable captions')).toBeTruthy();
+
+    player.browserTurnsOn(second[0]);
+    expect(modes(second)).toEqual(['disabled', 'hidden']);
+
+    expect(modes(player.next(episode()))).toEqual(['disabled', 'hidden']);
+  });
+
+  it('turns on the `default` track when the next episode lacks the language', async () => {
+    const player = play([new FakeTextTrack('captions', 'disabled', null, 'fr')]);
+    await press('Enable captions');
+
+    expect(modes(player.next(episode()))).toEqual(['hidden', 'disabled']);
+  });
+
+  it('keeps captions off when the browser turns on the `default` track of the next episode', async () => {
+    const player = play(episode('showing'));
+    await press('Disable captions');
+
+    const second = player.next(episode());
+    player.browserTurnsOn(second[0]);
+
+    expect(modes(second)).toEqual(['disabled', 'disabled']);
+    expect(screen.getByLabelText('Enable captions')).toBeTruthy();
+  });
+
+  it('leaves the browser alone when no choice was made', () => {
+    const player = play(episode('showing'));
+
+    const second = player.next(episode());
+    expect(modes(second)).toEqual(['hidden', 'disabled']);
+    player.browserTurnsOn(second[0]);
+
+    expect(modes(second)).toEqual(['showing', 'disabled']);
+  });
+
+  it("leaves the modes to a page with its own menu that never uses the player's", () => {
+    const first = episode('showing');
+    const player = play(first);
+    player.pageSelects(first);
+
+    expect(modes(player.next(episode('disabled', 'hidden')))).toEqual(['disabled', 'hidden']);
+  });
+
+  it("follows the page's own menu once a choice was made", async () => {
+    const first = episode('showing');
+    const player = play(first);
+    await press('Disable captions');
+    player.pageSelects(first, first[1]);
+
+    const second = player.next(episode());
+    expect(modes(second)).toEqual(['disabled', 'hidden']);
+
+    player.pageSelects(second);
+    expect(modes(player.next(episode()))).toEqual(['disabled', 'disabled']);
+  });
+
+  it('follows a page that picks a track as soon as the episode starts', async () => {
+    const player = play(episode('showing'));
+    await press('Disable captions');
+
+    const second = player.next(episode());
+    player.pageSelects(second, second[1], 100);
+
+    expect(modes(second)).toEqual(['disabled', 'hidden']);
+    expect(modes(player.next(episode()))).toEqual(['disabled', 'hidden']);
+  });
+
+  it('keeps the choice when the tracks change in the same handler', async () => {
+    const list = installTracks(episode());
+    render(<Audio src="/a.mp3" tracks={TRACKS} />);
+    await press('Enable captions');
+
+    // The browser reports the change of mode when the tracks it was about are already gone.
+    const second = episode();
+    list.set(second, true);
+
+    expect(modes(second)).toEqual(['hidden', 'disabled']);
+  });
+
+  it('keeps the choice over an episode with no tracks', async () => {
+    const player = play(episode());
+    await press('Enable captions');
+
+    player.next([]);
+
+    expect(modes(player.next(episode()))).toEqual(['hidden', 'disabled']);
   });
 });
 
