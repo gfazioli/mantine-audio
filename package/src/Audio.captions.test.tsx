@@ -1,6 +1,6 @@
 import { render, screen, userEvent } from '@mantine-tests/core';
-import React, { act } from 'react';
-import { Audio } from './Audio';
+import React, { act, useState } from 'react';
+import { Audio, type AudioTextTrack } from './Audio';
 
 /**
  * jsdom ships a stub of the TextTrack API: `audio.textTracks.length` stays `0` even with a `<track>`
@@ -53,15 +53,23 @@ class FakeTextTrack {
   }
 }
 
-/** Array-like, exactly as a live `TextTrackList` is — not an array. */
-function fakeTrackList(tracks: FakeTextTrack[]) {
-  const list: Record<string, unknown> = { length: tracks.length };
-  tracks.forEach((track, index) => {
-    list[index] = track;
-  });
-  list.addEventListener = () => {};
-  list.removeEventListener = () => {};
-  return list;
+/** Array-like, exactly as a live `TextTrackList` is, and it tells its listeners when it changes. */
+class FakeTrackList extends EventTarget {
+  [index: number]: FakeTextTrack;
+  length = 0;
+
+  set(tracks: FakeTextTrack[]) {
+    for (let i = 0; i < Math.max(this.length, tracks.length); i += 1) {
+      this[i] = tracks[i];
+    }
+    const before = this.length;
+    this.length = tracks.length;
+    const event = new Event(tracks.length < before ? 'removetrack' : 'addtrack');
+    Object.assign(event, { track: tracks[tracks.length - 1] });
+    act(() => {
+      this.dispatchEvent(event);
+    });
+  }
 }
 
 const originalDescriptor = Object.getOwnPropertyDescriptor(
@@ -69,11 +77,14 @@ const originalDescriptor = Object.getOwnPropertyDescriptor(
   'textTracks'
 );
 
-function installTracks(tracks: FakeTextTrack[]) {
+function installTracks(tracks: FakeTextTrack[] = []) {
+  const list = new FakeTrackList();
+  list.set(tracks);
   Object.defineProperty(window.HTMLMediaElement.prototype, 'textTracks', {
     configurable: true,
-    get: () => fakeTrackList(tracks),
+    get: () => list,
   });
+  return list;
 }
 
 afterEach(() => {
@@ -328,6 +339,128 @@ describe('Audio.Captions', () => {
     expect(track.listenerCount).toBe(1);
     unmount();
     expect(track.listenerCount).toBe(0);
+  });
+});
+
+describe('Audio.Captions with tracks changed after mount', () => {
+  /** Renders a player and returns what changes its tracks, as an app does: with no remount. */
+  function renderTracks(initial?: AudioTextTrack[]) {
+    let setTracks: (tracks: AudioTextTrack[]) => void;
+    function Player() {
+      const [tracks, set] = useState(initial);
+      setTracks = set;
+      return <Audio src="/a.mp3" tracks={tracks} />;
+    }
+    render(<Player />);
+    return (tracks: AudioTextTrack[]) => act(() => setTracks(tracks));
+  }
+
+  /** jsdom gives a `<track>` no `track`: link the element to the fake one. */
+  function linkElement(track: FakeTextTrack) {
+    const element = document.querySelector('audio > track')!;
+    Object.defineProperty(element, 'track', { configurable: true, value: track });
+  }
+
+  it('renders the cues of a track added after mount', () => {
+    const list = installTracks();
+    render(<Audio src="/a.mp3" />);
+    expect(screen.queryByLabelText(/captions/i)).toBeNull();
+
+    const track = new FakeTextTrack('captions', 'hidden');
+    list.set([track]);
+    expect(screen.getByLabelText('Disable captions')).toBeTruthy();
+
+    track.emitCueChange([{ text: 'late, and still read' }]);
+    expect(screen.getByText('late, and still read')).toBeTruthy();
+  });
+
+  it('follows the new track when one replaces another', () => {
+    const first = new FakeTextTrack('captions', 'hidden');
+    const list = installTracks([first]);
+    render(<Audio src="/a.mp3" />);
+
+    const second = new FakeTextTrack('subtitles', 'hidden');
+    list.set([second]);
+    expect(first.listenerCount).toBe(0);
+    expect(second.listenerCount).toBe(1);
+
+    second.emitCueChange([{ text: 'nuova traccia' }]);
+    expect(screen.getByText('nuova traccia')).toBeTruthy();
+  });
+
+  it('clears the cue and the button when the last track is removed', () => {
+    const track = new FakeTextTrack('captions', 'hidden');
+    const list = installTracks([track]);
+    render(<Audio src="/a.mp3" />);
+    track.emitCueChange([{ text: 'about to go' }]);
+
+    list.set([]);
+
+    expect(screen.queryByText('about to go')).toBeNull();
+    expect(screen.queryByLabelText(/captions/i)).toBeNull();
+    expect(track.listenerCount).toBe(0);
+  });
+
+  it('turns on a `default` track added after mount, which Safari leaves off', () => {
+    const list = installTracks();
+    renderTracks()([{ src: '/en.vtt', default: true }]);
+
+    const track = new FakeTextTrack('captions', 'disabled');
+    linkElement(track);
+    list.set([track]);
+
+    expect(track.mode).toBe('hidden');
+    expect(screen.getByLabelText('Disable captions')).toBeTruthy();
+  });
+
+  it.each([
+    ['not marked as default', { src: '/en.vtt' }, 'captions'],
+    ['of a kind that is not read', { src: '/en.vtt', kind: 'chapters', default: true }, 'chapters'],
+  ] as const)('leaves off an added track %s', (_, entry, kind) => {
+    const list = installTracks();
+    renderTracks()([entry]);
+
+    const track = new FakeTextTrack(kind, 'disabled');
+    linkElement(track);
+    list.set([track]);
+
+    expect(track.mode).toBe('disabled');
+  });
+
+  it('does not turn captions back on when another language arrives', async () => {
+    const english = new FakeTextTrack('captions', 'hidden');
+    const list = installTracks([english]);
+    render(<Audio src="/a.mp3" tracks={[{ src: '/en.vtt', default: true }]} />);
+    linkElement(english);
+    await userEvent.click(screen.getByLabelText('Disable captions'));
+
+    list.set([english, new FakeTextTrack('subtitles', 'disabled')]);
+
+    expect(english.mode).toBe('disabled');
+  });
+
+  it('leaves captions off when a new `default` track arrives after the listener turned them off', async () => {
+    const first = new FakeTextTrack('captions', 'hidden');
+    const list = installTracks([first]);
+    render(<Audio src="/a.mp3" tracks={[{ src: '/en.vtt', default: true }]} />);
+    await userEvent.click(screen.getByLabelText('Disable captions'));
+
+    const next = new FakeTextTrack('captions', 'disabled');
+    linkElement(next);
+    list.set([next]);
+
+    expect(next.mode).toBe('disabled');
+  });
+
+  it('keeps the element of a track that stays when one before it goes', () => {
+    const english = { src: '/en.vtt', srcLang: 'en' };
+    const italian = { src: '/it.vtt', srcLang: 'it' };
+    const setTracks = renderTracks([english, italian]);
+    const element = document.querySelector('track[srclang="it"]');
+
+    setTracks([italian]);
+
+    expect(document.querySelector('track[srclang="it"]')).toBe(element);
   });
 });
 

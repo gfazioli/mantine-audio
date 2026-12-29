@@ -214,6 +214,10 @@ The default control bar already includes both pieces, so `tracks` works with no 
 
 <Demo data={demos.captions} />
 
+With `keepSpace` the box keeps the height of a one-line cue when there is none, so the controls below do not move as the cues come and go.
+
+`tracks` can change while the player is on the page: a track added, replaced or removed reaches `<Audio.Captions />` at once, and a `default` one that arrives later starts enabled.
+
 `kind` defaults to `captions`. Use `captions` for listeners who cannot hear the audio — they include non-speech sound such as `[door slams]` — and `subtitles` for a translation of the spoken words. `default` starts a track enabled without the listener turning captions on.
 
 ### Rendering the cues yourself
@@ -226,7 +230,7 @@ const { activeCueText, captionsEnabled, hasCaptions, toggleCaptions } = useAudio
 
 `activeCueText` holds the text of every cue active at the current time, joined with a newline when several overlap. `Audio.Captions` uses `white-space: pre-line` so those newlines survive; keep that in mind if you style the box yourself.
 
-### Enabled tracks are `hidden`, not `showing`
+### Enabled tracks are hidden, not showing
 
 When captions are switched on, the track is put in `'hidden'` mode rather than `'showing'`. Both keep `cuechange` firing, but `'hidden'` is the honest description — the user agent is not displaying the cues, we are — and it means the text can never be painted twice if a browser ever grows a native caption surface for audio. Code that inspects `audio.textTracks[n].mode` should treat anything other than `'disabled'` as on.
 

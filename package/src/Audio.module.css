@@ -255,9 +255,6 @@
 }
 
 .captions {
-  /* Cue text replaces itself line by line, so the box is centred and given a minimum height: a
-     one-line cue followed by a two-line one would otherwise shift everything below it. */
-  min-height: calc(var(--audio-font-size) * 2.4);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -274,4 +271,9 @@
 
 .captions[data-empty] {
   opacity: 0.5;
+
+  /* A line of nothing: the box is as tall as with a one-line cue, whatever the font and the padding. */
+  &::before {
+    content: '\200b';
+  }
 }
