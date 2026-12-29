@@ -2,7 +2,7 @@
 
 > A Mantine-native audio player for React with waveform visualization and live spectrum analyzer, built on Web Audio API. Compound component API + headless useAudio hook.
 
-- Version: 1.1.16
+- Version: 1.1.17
 - Install: `npm install @gfazioli/mantine-audio`
 - Import: `import { Audio } from '@gfazioli/mantine-audio';`
 - Styles, required once at the root of the application, after `@mantine/core/styles.css`: `import '@gfazioli/mantine-audio/styles.css';`
@@ -340,6 +340,8 @@ function Demo() {
 With `keepSpace` the box keeps the height of a one-line cue when there is none, so the controls below do not move as the cues come and go.
 
 `tracks` can change while the player is on the page: a track added, replaced or removed reaches `<Audio.Captions />` at once, and a `default` one that arrives later starts enabled.
+
+Once the listener has turned captions on or off, that choice lasts for as long as the player is on the page, and it wins over `default`: the next episode starts the same way, in the language they were reading if it has a track with the same `srcLang`. The choice is the one made with `<Audio.CaptionsButton />`, or with `enableCaptions`, `disableCaptions` and `toggleCaptions`. If a page has its own menu and only sets `mode` on `audio.textTracks`, the player follows what the menu sets.
 
 `kind` defaults to `captions`. Use `captions` for listeners who cannot hear the audio — they include non-speech sound such as `[door slams]` — and `subtitles` for a translation of the spoken words. `default` starts a track enabled without the listener turning captions on.
 
