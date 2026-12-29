@@ -218,6 +218,8 @@ With `keepSpace` the box keeps the height of a one-line cue when there is none, 
 
 `tracks` can change while the player is on the page: a track added, replaced or removed reaches `<Audio.Captions />` at once, and a `default` one that arrives later starts enabled.
 
+Once the listener has turned captions on or off, that choice lasts for as long as the player is on the page, and it wins over `default`: the next episode starts the same way, in the language they were reading when it has it. The choice is the one made with `<Audio.CaptionsButton />`, or with `enableCaptions`, `disableCaptions` and `toggleCaptions`. A page that has its own menu and only sets `mode` on `audio.textTracks` keeps full control of its tracks.
+
 `kind` defaults to `captions`. Use `captions` for listeners who cannot hear the audio — they include non-speech sound such as `[door slams]` — and `subtitles` for a translation of the spoken words. `default` starts a track enabled without the listener turning captions on.
 
 ### Rendering the cues yourself
