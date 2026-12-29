@@ -2,7 +2,7 @@
 
 > A Mantine-native audio player for React with waveform visualization and live spectrum analyzer, built on Web Audio API. Compound component API + headless useAudio hook.
 
-- Version: 1.1.15
+- Version: 1.1.16
 - Install: `npm install @gfazioli/mantine-audio`
 - Import: `import { Audio } from '@gfazioli/mantine-audio';`
 - Styles, required once at the root of the application, after `@mantine/core/styles.css`: `import '@gfazioli/mantine-audio/styles.css';`
@@ -165,7 +165,7 @@ function Demo() {
 }
 ```
 
-> Remote files must be served with permissive CORS headers (`Access-Control-Allow-Origin`) for the decode to succeed. When the decode fails the waveform degrades to an empty bar — the rest of the player keeps working.
+When the decode fails, for example on a format the browser cannot decode, the waveform stays an empty bar and the rest of the player keeps working.
 
 Play with the available props live:
 
@@ -181,6 +181,18 @@ function Demo() {
   );
 }
 ```
+
+### Files from another server
+
+By default the player asks for the file with CORS (`crossOrigin="anonymous"`), because the waveform and the spectrum have to read its samples. **A server that sends no `Access-Control-Allow-Origin` header makes the browser refuse the file: nothing loads and nothing plays.**
+
+If you cannot add the header, set `crossOrigin` to an empty string. The file plays, with an empty waveform and a still spectrum:
+
+```tsx
+<Audio src="https://other-server.com/episode.mp3" crossOrigin="" />
+```
+
+The player still tries to fetch the file for the waveform, and the browser logs the refusal in the console. Add `disableWebAudio` when you show neither the waveform nor the spectrum. Add it also to a playlist that mixes your own files with those of such a server: once a file has gone through the Web Audio API the element stays connected to it, and a file with no CORS headers would then be silent. The same goes for an address of yours that redirects to such a server: the player sees your address only.
 
 ## Spectrum
 
@@ -325,6 +337,10 @@ function Demo() {
 }
 ```
 
+With `keepSpace` the box keeps the height of a one-line cue when there is none, so the controls below do not move as the cues come and go.
+
+`tracks` can change while the player is on the page: a track added, replaced or removed reaches `<Audio.Captions />` at once, and a `default` one that arrives later starts enabled.
+
 `kind` defaults to `captions`. Use `captions` for listeners who cannot hear the audio — they include non-speech sound such as `[door slams]` — and `subtitles` for a translation of the spoken words. `default` starts a track enabled without the listener turning captions on.
 
 ### Rendering the cues yourself
@@ -378,6 +394,20 @@ When `shortcuts` is `true` (default) and the player is focused:
 | M | Toggle mute |
 | > / . | Speed +0.25× |
 | < / , | Speed −0.25× |
+
+A key that the focused control already uses is left to that control: the arrows move a focused slider, Space presses a focused button, and an open menu keeps every key. An arrow moves the timeline by 5 seconds, and Page Up and Page Down, with Mantine 9.9 or later, by 10; `step` and `largeStep` in its `sliderProps` change that. On the volume an arrow is 1%. The shortcuts ignore a key pressed with Cmd, Ctrl or Alt.
+
+## Accessibility
+
+- The two sliders are named "Seek" and "Volume". Change the names with `aria-label`, on `sliderProps` for the timeline and on the component for the volume:
+
+```tsx
+<Audio.Timeline sliderProps={{ 'aria-label': 'Episode position' }} />
+<Audio.VolumeSlider aria-label="Episode volume" />
+```
+
+- The buttons are named after what they do, and the mute and captions buttons say whether they are pressed
+- `Audio.Captions` is a polite live region: a screen reader announces each cue as it comes
 
 ## Styles API
 
@@ -436,7 +466,7 @@ import { Avatar, Group, Stack, Text } from '@mantine/core';
 | `backgroundMuteButton` | `boolean` | `true` | When `asBackground` is `true`, render a small floating mute toggle so users can opt in/out of audio. Default `true`. |
 | `color` | `MantineColor` | `'blue'` | Theme color used for the timeline fill, thumb and active states |
 | `controls` | `boolean` | - | Render the default control bar; set to `false` to bring your own children |
-| `crossOrigin` | `"" \| "anonymous" \| "use-credentials"` | `'anonymous'` | CORS mode forwarded to the `<audio>` element. Set to `'anonymous'` (default) so the Web Audio API can decode peaks and connect a MediaElementSource on remote files. |
+| `crossOrigin` | `"" \| "anonymous" \| "use-credentials"` | `'anonymous'` | CORS mode forwarded to the `<audio>` element. `'anonymous'` (default) lets the Web Audio API read remote files, and needs a server that sends CORS headers: without them the file does not load. Set to `''` to play such a file, with no waveform and no spectrum. |
 | `currentTime` | `number` | - | Controlled current time (seconds) |
 | `disableWebAudio` | `boolean` | - | Disable Web Audio API initialisation entirely (peaks + spectrum disabled). |
 | `fallbackSrc` | `string` | - | URL shown as a last-resort fallback if every entry in `src` / `sources` fails to load at runtime (fires the `error` event on `<audio>`). Mirrors the equivalent prop on Mantine `Image`. |
