@@ -71,3 +71,27 @@ export function WithSpectrum() {
     </Stack>
   );
 }
+
+/** The server of this file sends no CORS headers: the defaults cannot load it, `crossOrigin=""` can. */
+export function RemoteWithoutCors() {
+  return (
+    <Stack maw={520} gap="lg">
+      <div>
+        <Text fw={600} mb={6}>
+          crossOrigin="" plays the file, with no waveform and no spectrum
+        </Text>
+        <Audio src={SAMPLE_URL} crossOrigin="" variant="floating">
+          <Audio.Waveform />
+          <Audio.Spectrum />
+          <Audio.Controls />
+        </Audio>
+      </div>
+      <div>
+        <Text fw={600} mb={6}>
+          The default does not load it
+        </Text>
+        <Audio src={SAMPLE_URL} variant="floating" />
+      </div>
+    </Stack>
+  );
+}
