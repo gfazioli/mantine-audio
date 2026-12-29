@@ -138,6 +138,7 @@ export function useAudio(options: UseAudioOptions = {}): UseAudioReturn {
   const [hasCaptions, setHasCaptions] = useState(false);
   const [captionsEnabled, setCaptionsEnabled] = useState(false);
   const [activeCueText, setActiveCueText] = useState<string | null>(null);
+  const captionsTurnedOffRef = useRef(false);
 
   const optionsRef = useRef(options);
   optionsRef.current = options;
@@ -541,31 +542,55 @@ export function useAudio(options: UseAudioOptions = {}): UseAudioReturn {
       return undefined;
     }
 
+    // `cuechange` fires on the individual TextTrack, not on the list, so every caption track needs
+    // its own listener — and tracks come and go while the player is mounted, so each change of the
+    // list moves the listeners to the tracks it holds now.
+    let cueTracks: TextTrack[] = [];
+    const onCueChange = () => setActiveCueText(readActiveCueText(cueTracks));
+    const unsubscribe = () =>
+      cueTracks.forEach((track) => track.removeEventListener?.('cuechange', onCueChange));
+
     const syncTracks = () => {
-      const tracks = getCaptionTracks(audio.textTracks);
-      setHasCaptions(tracks.length > 0);
-      setCaptionsEnabled(isCaptionsActive(tracks));
-      setActiveCueText(readActiveCueText(tracks));
+      unsubscribe();
+      cueTracks = getCaptionTracks<TextTrack>(audio.textTracks);
+      cueTracks.forEach((track) => track.addEventListener?.('cuechange', onCueChange));
+      setHasCaptions(cueTracks.length > 0);
+      setCaptionsEnabled(isCaptionsActive(cueTracks));
+      setActiveCueText(readActiveCueText(cueTracks));
+    };
+
+    // A browser turns a `default` track on when it loads the media. Safari does not look again at one
+    // added later, so that one is turned on here, unless the listener is already reading another or
+    // has turned captions off.
+    const onAddTrack = ({ track }: TrackEvent) => {
+      const tracks = getCaptionTracks<TextTrack>(audio.textTracks);
+      const isDefault = Array.from(audio.querySelectorAll('track')).some(
+        (element) => element.track === track && element.default
+      );
+      if (
+        track &&
+        isDefault &&
+        tracks.includes(track) &&
+        !isCaptionsActive(tracks) &&
+        !captionsTurnedOffRef.current
+      ) {
+        track.mode = 'hidden';
+      }
+      syncTracks();
     };
 
     syncTracks();
 
-    // `cuechange` fires on the individual TextTrack, not on the list, so every caption track needs
-    // its own listener — and the set of tracks changes as they load, hence the re-subscription.
-    const cueTracks = getCaptionTracks<TextTrack>(audio.textTracks);
-    const onCueChange = () => setActiveCueText(readActiveCueText(cueTracks));
-    cueTracks.forEach((track) => track.addEventListener?.('cuechange', onCueChange));
-
     // jsdom stubs `textTracks` without the EventTarget methods, so these are optional calls rather
     // than a hard dependency — the component must still mount under test.
     const list = audio.textTracks as TextTrackList | undefined;
-    list?.addEventListener?.('addtrack', syncTracks);
+    list?.addEventListener?.('addtrack', onAddTrack);
     list?.addEventListener?.('removetrack', syncTracks);
     list?.addEventListener?.('change', syncTracks);
 
     return () => {
-      cueTracks.forEach((track) => track.removeEventListener?.('cuechange', onCueChange));
-      list?.removeEventListener?.('addtrack', syncTracks);
+      unsubscribe();
+      list?.removeEventListener?.('addtrack', onAddTrack);
       list?.removeEventListener?.('removetrack', syncTracks);
       list?.removeEventListener?.('change', syncTracks);
     };
@@ -584,6 +609,7 @@ export function useAudio(options: UseAudioOptions = {}): UseAudioReturn {
     tracks.forEach((track) => {
       track.mode = mode;
     });
+    captionsTurnedOffRef.current = mode === 'disabled';
     // The `change` event is not guaranteed for a programmatic `mode` assignment, so the derived
     // state is refreshed here instead of waiting to be told.
     setCaptionsEnabled(mode !== 'disabled');

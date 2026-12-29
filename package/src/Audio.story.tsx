@@ -1,5 +1,5 @@
 import { Stack, Text } from '@mantine/core';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Audio } from './Audio';
 
 const SAMPLE_URL = 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3';
@@ -92,6 +92,39 @@ export function RemoteWithoutCors() {
         </Text>
         <Audio src={SAMPLE_URL} variant="floating" />
       </div>
+    </Stack>
+  );
+}
+
+const CUES = `WEBVTT
+
+00:01.000 --> 00:03.000
+A line that comes
+
+00:05.000 --> 00:07.000
+and one more, after two seconds of nothing
+
+00:09.000 --> 00:59.000
+The controls below have not moved`;
+
+/** Press play: a cue comes and goes, and with `keepSpace` the controls below stay where they are. */
+export function CaptionsKeepSpace() {
+  const src = useMemo(() => URL.createObjectURL(new Blob([CUES], { type: 'text/vtt' })), []);
+  return (
+    <Stack maw={520} gap="lg">
+      {(['xs', 'md', 'xl'] as const).map((size) => (
+        <Audio
+          key={size}
+          src={SAMPLE_URL}
+          crossOrigin=""
+          size={size}
+          variant="bordered"
+          tracks={[{ src, srcLang: 'en', label: 'English', default: true }]}
+        >
+          <Audio.Captions keepSpace />
+          <Audio.Controls />
+        </Audio>
+      ))}
     </Stack>
   );
 }

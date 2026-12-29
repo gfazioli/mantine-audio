@@ -513,9 +513,11 @@ export const Audio = factory<AudioFactory>((_props) => {
               <source key={`${s.src}-${i}`} src={s.src} type={s.type} media={s.media} />
             ))}
           {hasTracks &&
-            tracks!.map((t, i) => (
+            // No index in the key: a track that stays must keep its element, and with it its mode,
+            // when one before it goes.
+            tracks!.map((t) => (
               <track
-                key={`${t.src}-${i}`}
+                key={`${t.kind ?? 'captions'} ${t.srcLang ?? ''} ${t.src}`}
                 src={t.src}
                 kind={t.kind ?? 'captions'}
                 srcLang={t.srcLang}
