@@ -94,6 +94,23 @@ function downsamplePeaks(buffer: AudioBuffer, samples: number): Float32Array {
   return peaks;
 }
 
+/**
+ * True when the element plays a file from another origin without asking for CORS. The browser plays
+ * it, but a `MediaElementAudioSourceNode` made from it outputs silence, and an element never leaves
+ * the graph it was put in.
+ */
+function isOpaqueSource(audio: HTMLAudioElement): boolean {
+  if (audio.hasAttribute('crossorigin')) {
+    return false;
+  }
+  try {
+    const { protocol, origin } = new URL(audio.currentSrc || audio.src, window.location.href);
+    return /^https?:$/.test(protocol) && origin !== window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
 export function useAudio(options: UseAudioOptions = {}): UseAudioReturn {
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -381,7 +398,7 @@ export function useAudio(options: UseAudioOptions = {}): UseAudioReturn {
       return null;
     }
     const v = audioRef.current;
-    if (!v) {
+    if (!v || isOpaqueSource(v)) {
       return null;
     }
     const AudioContextCtor =

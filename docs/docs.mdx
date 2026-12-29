@@ -92,11 +92,23 @@ The default `<Audio.Controls />` is just a horizontal row. Because every sub-com
 
 <Demo data={demos.waveform} />
 
-> Remote files must be served with permissive CORS headers (`Access-Control-Allow-Origin`) for the decode to succeed. When the decode fails the waveform degrades to an empty bar — the rest of the player keeps working.
+When the decode fails, for example on a format the browser cannot decode, the waveform stays an empty bar and the rest of the player keeps working.
 
 Play with the available props live:
 
 <Demo data={demos.waveformConfigurator} />
+
+### Files from another server
+
+By default the player asks for the file with CORS (`crossOrigin="anonymous"`), because the waveform and the spectrum have to read its samples. **A server that sends no `Access-Control-Allow-Origin` header makes the browser refuse the file: nothing loads and nothing plays.**
+
+If you cannot add the header, set `crossOrigin` to an empty string. The file plays, with an empty waveform and a still spectrum:
+
+```tsx
+<Audio src="https://other-server.com/episode.mp3" crossOrigin="" />
+```
+
+The player still tries to fetch the file for the waveform, and the browser logs the refusal in the console. Add `disableWebAudio` when you show neither the waveform nor the spectrum. Add it also to a playlist that mixes your own files with those of such a server: once a file has gone through the Web Audio API the element stays connected to it, and a file with no CORS headers would then be silent.
 
 ## Spectrum
 

@@ -161,8 +161,9 @@ export interface AudioBaseProps {
   preload?: 'none' | 'metadata' | 'auto';
 
   /**
-   * CORS mode forwarded to the `<audio>` element. Set to `'anonymous'` (default) so the
-   * Web Audio API can decode peaks and connect a MediaElementSource on remote files.
+   * CORS mode forwarded to the `<audio>` element. `'anonymous'` (default) lets the Web Audio API
+   * read remote files, and needs a server that sends CORS headers: without them the file does not
+   * load. Set to `''` to play such a file, with no waveform and no spectrum.
    */
   crossOrigin?: 'anonymous' | 'use-credentials' | '';
 
