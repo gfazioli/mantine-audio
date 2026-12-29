@@ -64,6 +64,8 @@ describe('Audio shortcuts', () => {
     ['Seek', 'ArrowRight', 55, 0.5],
     ['Seek', 'ArrowUp', 55, 0.5],
     ['Seek', 'ArrowDown', 45, 0.5],
+    ['Seek', 'PageUp', 60, 0.5],
+    ['Seek', 'PageDown', 40, 0.5],
     ['Volume', 'ArrowLeft', 50, 0.49],
     ['Volume', 'ArrowRight', 50, 0.51],
     ['Volume', 'ArrowUp', 50, 0.51],
@@ -111,6 +113,17 @@ describe('Audio shortcuts', () => {
     );
     fireEvent.keyDown(screen.getByRole('slider', { name: 'Seek' }), { key: 'ArrowRight' });
     expect(audio.currentTime).toBe(time);
+  });
+
+  it('leave Shift and an arrow to a timeline with its own large step', () => {
+    const audio = setup(
+      <Audio src="/a.mp3">
+        <Audio.Timeline sliderProps={{ largeStep: 3 }} />
+      </Audio>
+    );
+    const slider = screen.getByRole('slider', { name: 'Seek' });
+    fireEvent.keyDown(slider, { key: 'ArrowRight', shiftKey: true });
+    expect(audio.currentTime).toBe(53);
   });
 
   it('do not pause a player that is playing', () => {

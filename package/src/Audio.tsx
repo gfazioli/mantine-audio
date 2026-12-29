@@ -28,7 +28,7 @@ import { AudioTimeDisplay } from './components/AudioTimeDisplay';
 import { AudioTimeline } from './components/AudioTimeline';
 import { AudioVolumeSlider } from './components/AudioVolumeSlider';
 import { AudioWaveform } from './components/AudioWaveform';
-import { ARROW_SEEK, isKeyTaken } from './shortcuts';
+import { isKeyTaken, SEEK_LARGE_STEP, SEEK_STEP } from './shortcuts';
 import { useAudio } from './use-audio';
 import classes from './Audio.module.css';
 
@@ -431,13 +431,13 @@ export const Audio = factory<AudioFactory>((_props) => {
         case 'j':
         case 'J':
           event.preventDefault();
-          audio.seekBy(event.key === 'ArrowLeft' ? -ARROW_SEEK : -10);
+          audio.seekBy(event.key === 'ArrowLeft' ? -SEEK_STEP : -SEEK_LARGE_STEP);
           break;
         case 'ArrowRight':
         case 'l':
         case 'L':
           event.preventDefault();
-          audio.seekBy(event.key === 'ArrowRight' ? ARROW_SEEK : 10);
+          audio.seekBy(event.key === 'ArrowRight' ? SEEK_STEP : SEEK_LARGE_STEP);
           break;
         case 'ArrowUp':
           event.preventDefault();

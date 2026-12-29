@@ -1,5 +1,8 @@
-/** Seconds an arrow moves the playback, as a shortcut and on the focused timeline. */
-export const ARROW_SEEK = 5;
+/** Seconds the arrows move the playback, as shortcuts and on the focused timeline. */
+export const SEEK_STEP = 5;
+
+/** Seconds J and L move the playback, and Page Up and Page Down on the focused timeline. */
+export const SEEK_LARGE_STEP = 10;
 
 /** Controls that hold a text caret or a list of their own: every key pressed there is theirs. */
 const OWNS_EVERY_KEY =

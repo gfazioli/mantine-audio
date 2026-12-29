@@ -301,7 +301,7 @@ When `shortcuts` is `true` (default) and the player is focused:
   </Table.Tbody>
 </Table>
 
-A key that the focused control already uses is left to that control: the arrows move a focused slider, by 5 seconds on the timeline and by 1% on the volume, Space presses a focused button, and an open menu keeps every key. `step` in the timeline's `sliderProps` changes the 5 seconds. The shortcuts ignore a key pressed with Cmd, Ctrl or Alt, which stays the browser's.
+A key that the focused control already uses is left to that control: the arrows move a focused slider, Space presses a focused button, and an open menu keeps every key. An arrow moves the timeline by 5 seconds, and Page Up and Page Down, with Mantine 9.9 or later, by 10; `step` and `largeStep` in its `sliderProps` change that. On the volume an arrow is 1%. The shortcuts ignore a key pressed with Cmd, Ctrl or Alt.
 
 ## Accessibility
 
