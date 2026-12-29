@@ -1,4 +1,5 @@
 import { render, screen, userEvent } from '@mantine-tests/core';
+import { DirectionProvider } from '@mantine/core';
 import { fireEvent } from '@testing-library/react';
 import React, { act } from 'react';
 import { Audio } from './Audio';
@@ -59,10 +60,10 @@ describe('Audio slider names', () => {
 
 describe('Audio shortcuts', () => {
   it.each([
-    ['Seek', 'ArrowLeft', 49.99, 0.5],
-    ['Seek', 'ArrowRight', 50.01, 0.5],
-    ['Seek', 'ArrowUp', 50.01, 0.5],
-    ['Seek', 'ArrowDown', 49.99, 0.5],
+    ['Seek', 'ArrowLeft', 45, 0.5],
+    ['Seek', 'ArrowRight', 55, 0.5],
+    ['Seek', 'ArrowUp', 55, 0.5],
+    ['Seek', 'ArrowDown', 45, 0.5],
     ['Volume', 'ArrowLeft', 50, 0.49],
     ['Volume', 'ArrowRight', 50, 0.51],
     ['Volume', 'ArrowUp', 50, 0.51],
@@ -72,6 +73,53 @@ describe('Audio shortcuts', () => {
     fireEvent.keyDown(screen.getByRole('slider', { name }), { key, code: key });
     expect(audio.currentTime).toBeCloseTo(time);
     expect(audio.volume).toBeCloseTo(volume);
+  });
+
+  it('stop at the end, wherever the last hundredth of a second falls', () => {
+    const audio = setup();
+    act(() => {
+      Object.defineProperty(audio, 'duration', { configurable: true, value: 12.344 });
+      audio.currentTime = 9;
+      audio.dispatchEvent(new Event('durationchange'));
+      audio.dispatchEvent(new Event('timeupdate'));
+    });
+    for (let i = 0; i < 2; i++) {
+      fireEvent.keyDown(screen.getByRole('slider', { name: 'Seek' }), { key: 'ArrowRight' });
+      act(() => void audio.dispatchEvent(new Event('timeupdate')));
+      expect(audio.currentTime).toBe(12.344);
+    }
+  });
+
+  it('move the timeline the way it is drawn, in a page read from right to left', () => {
+    const audio = setup(
+      <DirectionProvider initialDirection="rtl" detectDirection={false}>
+        <Audio src="/a.mp3" />
+      </DirectionProvider>
+    );
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Seek' }), { key: 'ArrowLeft' });
+    expect(audio.currentTime).toBe(55);
+  });
+
+  it.each([
+    ['its own step', { step: 2 }, 52],
+    ['its own marks', { marks: [{ value: 50 }, { value: 80 }], restrictToMarks: true }, 80],
+  ])('leave the arrows to a timeline with %s', (_, sliderProps, time) => {
+    const audio = setup(
+      <Audio src="/a.mp3">
+        <Audio.Timeline sliderProps={sliderProps} />
+      </Audio>
+    );
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Seek' }), { key: 'ArrowRight' });
+    expect(audio.currentTime).toBe(time);
+  });
+
+  it('do not pause a player that is playing', () => {
+    const audio = setup();
+    act(() => void audio.dispatchEvent(new Event('play')));
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Seek' }), { key: 'ArrowRight' });
+    expect(audio.currentTime).toBe(55);
+    expect(audio.pause).not.toHaveBeenCalled();
+    expect(play).not.toHaveBeenCalled();
   });
 
   it('leaves Space to a focused button', async () => {

@@ -1,3 +1,6 @@
+/** Seconds an arrow moves the playback, as a shortcut and on the focused timeline. */
+export const ARROW_SEEK = 5;
+
 /** Controls that hold a text caret or a list of their own: every key pressed there is theirs. */
 const OWNS_EVERY_KEY =
   'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="menu"], [role="listbox"]';

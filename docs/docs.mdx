@@ -108,7 +108,7 @@ If you cannot add the header, set `crossOrigin` to an empty string. The file pla
 <Audio src="https://other-server.com/episode.mp3" crossOrigin="" />
 ```
 
-The player still tries to fetch the file for the waveform, and the browser logs the refusal in the console. Add `disableWebAudio` when you show neither the waveform nor the spectrum. Add it also to a playlist that mixes your own files with those of such a server: once a file has gone through the Web Audio API the element stays connected to it, and a file with no CORS headers would then be silent.
+The player still tries to fetch the file for the waveform, and the browser logs the refusal in the console. Add `disableWebAudio` when you show neither the waveform nor the spectrum. Add it also to a playlist that mixes your own files with those of such a server: once a file has gone through the Web Audio API the element stays connected to it, and a file with no CORS headers would then be silent. The same goes for an address of yours that redirects to such a server: the player sees your address only.
 
 ## Spectrum
 
@@ -301,7 +301,7 @@ When `shortcuts` is `true` (default) and the player is focused:
   </Table.Tbody>
 </Table>
 
-A key that the focused control already uses is left to that control: the arrows move a focused slider, Space presses a focused button, and an open menu keeps every key. A key pressed with Cmd, Ctrl or Alt is left to the browser.
+A key that the focused control already uses is left to that control: the arrows move a focused slider, by 5 seconds on the timeline and by 1% on the volume, Space presses a focused button, and an open menu keeps every key. `step` in the timeline's `sliderProps` changes the 5 seconds. The shortcuts ignore a key pressed with Cmd, Ctrl or Alt, which stays the browser's.
 
 ## Accessibility
 

@@ -1,6 +1,7 @@
-import { Box, Slider, type BoxProps, type SliderProps } from '@mantine/core';
+import { Box, Slider, useDirection, type BoxProps, type SliderProps } from '@mantine/core';
 import React, { forwardRef, useCallback, useEffect, useRef, useState } from 'react';
 import { useAudioContext } from '../Audio.context';
+import { ARROW_SEEK } from '../shortcuts';
 
 export interface AudioTimelineProps extends Omit<BoxProps, 'onChange'> {
   /** Slider props forwarded to the underlying Mantine Slider */
@@ -33,6 +34,8 @@ export const AudioTimeline = forwardRef<HTMLDivElement, AudioTimelineProps>(
     const wasPlayingRef = useRef(false);
     const rafRef = useRef<number | null>(null);
     const pendingSeekRef = useRef<number | null>(null);
+    const { dir } = useDirection();
+    const arrowSeekRef = useRef(0);
 
     const max = Number.isFinite(ctx.duration) && ctx.duration > 0 ? ctx.duration : 0;
     const value = scrubbing ?? ctx.currentTime;
@@ -47,8 +50,23 @@ export const AudioTimeline = forwardRef<HTMLDivElement, AudioTimelineProps>(
       []
     );
 
+    // The slider's step suits a drag: ten milliseconds, nothing to see for an arrow key. The slider
+    // still handles the key (focus, `disabled`), and the two handlers below change how far it goes.
+    // A caller who sets `step`, or keeps the slider on its marks, has already said how far.
+    const { step: ownStep, restrictToMarks, disabled } = restSliderProps;
+    const handleKeyDownCapture = (event: React.KeyboardEvent) => {
+      const forward = dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
+      const isArrow = event.key.startsWith('Arrow');
+      const isForward = event.key === 'ArrowUp' || event.key === forward;
+      const usesArrowSeek = isArrow && ownStep === undefined && !restrictToMarks && !disabled;
+      arrowSeekRef.current = usesArrowSeek ? (isForward ? ARROW_SEEK : -ARROW_SEEK) : 0;
+    };
+
     const handleChange = useCallback(
       (v: number) => {
+        if (arrowSeekRef.current) {
+          return;
+        }
         if (!isScrubbingRef.current) {
           isScrubbingRef.current = true;
           wasPlayingRef.current = ctx.playing;
@@ -85,6 +103,11 @@ export const AudioTimeline = forwardRef<HTMLDivElement, AudioTimelineProps>(
 
     const handleChangeEnd = useCallback(
       (v: number) => {
+        if (arrowSeekRef.current) {
+          ctx.seekBy(arrowSeekRef.current);
+          arrowSeekRef.current = 0;
+          return;
+        }
         if (rafRef.current !== null) {
           cancelAnimationFrame(rafRef.current);
           rafRef.current = null;
@@ -108,7 +131,12 @@ export const AudioTimeline = forwardRef<HTMLDivElement, AudioTimelineProps>(
     );
 
     return (
-      <Box ref={ref} {...ctx.getStyles('timeline')} {...others}>
+      <Box
+        ref={ref}
+        {...ctx.getStyles('timeline')}
+        onKeyDownCapture={handleKeyDownCapture}
+        {...others}
+      >
         <Box
           {...ctx.getStyles('timelineBuffered')}
           style={{ width: `${bufferedPercent}%` }}
