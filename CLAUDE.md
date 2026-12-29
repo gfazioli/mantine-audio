@@ -151,7 +151,9 @@ neither can prove is that a browser really fires `cuechange` — verify that aga
 The browsers also differ on a `default` track: Chromium and Safari turn it on by themselves a few
 milliseconds after its `addtrack`, and Safari again at the first `play()`; Firefox only does it for the
 tracks there from the start, so `useAudio` turns on the later ones. Once the listener has chosen,
-`applyCaptionsChoice` takes the attribute away, and no browser undoes the choice. Playwright's WebKit
+`applyCaptionsChoice` takes the attribute away, so that no `default` undoes the choice. A browser set to
+always show captions still does (seen in Chromium with `--blink-settings=textTrackKindUserPreference=1`):
+its change looks the same as a page's own menu. Playwright's WebKit
 never turns on a `default` track, not even one in the HTML: check captions in the real Safari.
 
 ## Ecosystem
