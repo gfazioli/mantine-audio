@@ -1,4 +1,9 @@
-import { getCaptionTracks, isCaptionsActive, readActiveCueText } from './captions';
+import {
+  getCaptionTracks,
+  isCaptionsActive,
+  pickCaptionTrack,
+  readActiveCueText,
+} from './captions';
 
 const track = (kind: string, mode: string, cues: string[] = []) => ({
   kind,
@@ -84,5 +89,35 @@ describe('readActiveCueText', () => {
 
   it('survives a null activeCues, which is what a track reports before its cues load', () => {
     expect(readActiveCueText([{ kind: 'captions', mode: 'hidden', activeCues: null }])).toBeNull();
+  });
+});
+
+describe('pickCaptionTrack', () => {
+  const inLanguage = (language: string, kind = 'captions') => ({
+    ...track(kind, 'disabled'),
+    language,
+  });
+  const none = () => false;
+
+  it('prefers the very track that was read to another one in its language', () => {
+    const tracks = [inLanguage('en'), inLanguage('en')];
+    expect(pickCaptionTrack(tracks, tracks[1], none)).toBe(tracks[1]);
+  });
+
+  it('prefers the same kind among the tracks of the language, then any kind', () => {
+    const tracks = [inLanguage('en'), inLanguage('it', 'subtitles'), inLanguage('it')];
+    expect(pickCaptionTrack(tracks, inLanguage('it'), none)).toBe(tracks[2]);
+    expect(pickCaptionTrack(tracks.slice(0, 2), inLanguage('it'), none)).toBe(tracks[1]);
+  });
+
+  it('falls back on the `default` track, then on the first', () => {
+    const tracks = [inLanguage('en'), inLanguage('it')];
+    expect(pickCaptionTrack(tracks, inLanguage('fr'), (t) => t === tracks[1])).toBe(tracks[1]);
+    expect(pickCaptionTrack(tracks, inLanguage('fr'), none)).toBe(tracks[0]);
+  });
+
+  it('does not take two tracks with no language for the same one', () => {
+    const tracks = [inLanguage(''), inLanguage('')];
+    expect(pickCaptionTrack(tracks, inLanguage(''), (t) => t === tracks[1])).toBe(tracks[1]);
   });
 });

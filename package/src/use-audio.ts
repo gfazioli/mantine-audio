@@ -145,7 +145,8 @@ function isDefaultTrack(audio: HTMLAudioElement, track: TextTrack): boolean {
 
 /**
  * Chromium and Safari turn a `default` track on by themselves when it arrives, and Safari does it
- * again at the first play, whatever the listener had chosen. With no `default` left they do not.
+ * again at the first play, whatever the listener had chosen. With no `default` left they do not,
+ * unless the browser itself is set to always show captions: that still wins.
  */
 function applyCaptionsChoice(audio: HTMLAudioElement, choice: CaptionsChoice) {
   const tracks = getCaptionTracks<TextTrack>(audio.textTracks);
@@ -190,6 +191,7 @@ export function useAudio(options: UseAudioOptions = {}): UseAudioReturn {
   const [captionsEnabled, setCaptionsEnabled] = useState(false);
   const [activeCueText, setActiveCueText] = useState<string | null>(null);
   const captionsChoiceRef = useRef<CaptionsChoice | null>(null);
+  const cueTracksRef = useRef<TextTrack[]>([]);
 
   const optionsRef = useRef(options);
   optionsRef.current = options;
@@ -596,14 +598,16 @@ export function useAudio(options: UseAudioOptions = {}): UseAudioReturn {
     // `cuechange` fires on the individual TextTrack, not on the list, so every caption track needs
     // its own listener — and tracks come and go while the player is mounted, so each change of the
     // list moves the listeners to the tracks it holds now.
-    let cueTracks: TextTrack[] = [];
-    const onCueChange = () => setActiveCueText(readActiveCueText(cueTracks));
+    const onCueChange = () => setActiveCueText(readActiveCueText(cueTracksRef.current));
     const unsubscribe = () =>
-      cueTracks.forEach((track) => track.removeEventListener?.('cuechange', onCueChange));
+      cueTracksRef.current.forEach((track) =>
+        track.removeEventListener?.('cuechange', onCueChange)
+      );
 
     const syncTracks = () => {
       unsubscribe();
-      cueTracks = getCaptionTracks<TextTrack>(audio.textTracks);
+      const cueTracks = getCaptionTracks<TextTrack>(audio.textTracks);
+      cueTracksRef.current = cueTracks;
       cueTracks.forEach((track) => track.addEventListener?.('cuechange', onCueChange));
       setHasCaptions(cueTracks.length > 0);
       setCaptionsEnabled(isCaptionsActive(cueTracks));
@@ -613,9 +617,10 @@ export function useAudio(options: UseAudioOptions = {}): UseAudioReturn {
     const onTracksChange = () => {
       const choice = captionsChoiceRef.current;
       const tracks = getCaptionTracks<TextTrack>(audio.textTracks);
-      const added = tracks.filter((track) => !cueTracks.includes(track));
+      const known = cueTracksRef.current;
+      const added = tracks.filter((track) => !known.includes(track));
       const active = getActiveCaptionTrack(tracks);
-      if (choice && (added.length > 0 || tracks.length !== cueTracks.length)) {
+      if (choice && (added.length > 0 || tracks.length !== known.length)) {
         applyCaptionsChoice(audio, choice);
       } else if (choice && active !== choice.applied) {
         // Same tracks, and not what the player turned on: the page has a menu of its own.
@@ -634,7 +639,12 @@ export function useAudio(options: UseAudioOptions = {}): UseAudioReturn {
       syncTracks();
     };
 
-    syncTracks();
+    // The tracks can have changed while this effect was off, as in a hidden `<Activity>`.
+    if (captionsChoiceRef.current) {
+      onTracksChange();
+    } else {
+      syncTracks();
+    }
 
     // jsdom stubs `textTracks` without the EventTarget methods, so these are optional calls rather
     // than a hard dependency — the component must still mount under test.

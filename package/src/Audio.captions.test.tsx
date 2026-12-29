@@ -1,5 +1,5 @@
 import { render, screen, userEvent } from '@mantine-tests/core';
-import React, { act, useState } from 'react';
+import React, { act, Activity, useState } from 'react';
 import { Audio, type AudioTextTrack } from './Audio';
 
 /**
@@ -632,6 +632,7 @@ describe("The listener's choice of captions", () => {
     const first = episode('en', 'it');
     const player = play(first, 'en');
     player.pageSelects(first);
+    expect(on(first)).toEqual([]);
 
     const second = player.next(episode('en', 'it'));
     expect(on(second)).toEqual([]);
@@ -656,6 +657,45 @@ describe("The listener's choice of captions", () => {
       expect(on(player.next(episode('en', 'it'), 'en'))).toEqual([]);
     }
   );
+
+  it("remembers the language when the page's own menu turns captions off", async () => {
+    const first = episode('en', 'it');
+    const player = play(first);
+    await player.press('Enable captions');
+    player.pageSelects(first, 'it');
+    player.pageSelects(first);
+
+    const second = player.next(episode('en', 'it'), 'en');
+    expect(on(second)).toEqual([]);
+    await player.press('Enable captions');
+
+    expect(on(second)).toEqual(['it:hidden']);
+  });
+
+  it('keeps the choice for tracks that change while the player is in a hidden `<Activity>`', async () => {
+    const first = episode('en', 'it');
+    const list = installTracks(first);
+    let setMode: (mode: 'visible' | 'hidden') => void;
+    function Page() {
+      const [mode, set] = useState<'visible' | 'hidden'>('visible');
+      setMode = set;
+      return (
+        <Activity mode={mode}>
+          <Audio src="/a.mp3" />
+        </Activity>
+      );
+    }
+    render(<Page />);
+    await userEvent.click(screen.getByLabelText('Enable captions'));
+
+    act(() => setMode('hidden'));
+    const second = episode('en', 'it');
+    list.set(second);
+    expect(on(second)).toEqual([]);
+    act(() => setMode('visible'));
+
+    expect(on(second)).toEqual(['en:hidden']);
+  });
 
   it('keeps the choice when the tracks change in the same handler', async () => {
     const player = play(episode('en', 'it'));
