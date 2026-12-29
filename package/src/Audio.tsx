@@ -28,6 +28,7 @@ import { AudioTimeDisplay } from './components/AudioTimeDisplay';
 import { AudioTimeline } from './components/AudioTimeline';
 import { AudioVolumeSlider } from './components/AudioVolumeSlider';
 import { AudioWaveform } from './components/AudioWaveform';
+import { isKeyTaken } from './shortcuts';
 import { useAudio } from './use-audio';
 import classes from './Audio.module.css';
 
@@ -415,11 +416,7 @@ export const Audio = factory<AudioFactory>((_props) => {
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (!shortcuts) {
-        return;
-      }
-      const target = event.target as HTMLElement;
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
+      if (!shortcuts || isKeyTaken(event)) {
         return;
       }
 

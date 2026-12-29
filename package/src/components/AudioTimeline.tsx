@@ -26,6 +26,7 @@ export interface AudioTimelineProps extends Omit<BoxProps, 'onChange'> {
 export const AudioTimeline = forwardRef<HTMLDivElement, AudioTimelineProps>(
   ({ sliderProps, liveScrub = true, scrubSound, ...others }, ref) => {
     const ctx = useAudioContext();
+    const { 'aria-label': ariaLabel = 'Seek', ...restSliderProps } = sliderProps ?? {};
     const effectiveScrubSound = scrubSound ?? ctx.scrubSound;
     const [scrubbing, setScrubbing] = useState<number | null>(null);
     const isScrubbingRef = useRef(false);
@@ -124,7 +125,8 @@ export const AudioTimeline = forwardRef<HTMLDivElement, AudioTimelineProps>(
           showLabelOnHover
           color="var(--audio-timeline-color)"
           size="xs"
-          aria-label="Seek"
+          // The name goes on the thumb, the element that takes the focus and has the slider's role.
+          thumbLabel={ariaLabel}
           styles={{
             root: { flex: 1, width: '100%' },
             bar: { backgroundColor: 'var(--audio-timeline-color)' },
@@ -135,7 +137,7 @@ export const AudioTimeline = forwardRef<HTMLDivElement, AudioTimelineProps>(
               height: 'var(--audio-timeline-thumb-size)',
             },
           }}
-          {...sliderProps}
+          {...restSliderProps}
         />
       </Box>
     );
