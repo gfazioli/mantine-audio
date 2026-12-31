@@ -493,8 +493,10 @@ export function useAudio(options: UseAudioOptions = {}): UseAudioReturn {
     // Only resume if the context is suspended. A closed context cannot be
     // resumed and will throw — leave the <audio> element to play without
     // Web Audio routing in that case.
+    // Not awaited: Firefox and Safari open the context suspended, and a `pause()` that came during the
+    // wait was undone by the `play()` after it.
     if (graph && graph.ctx.state === 'suspended') {
-      await graph.ctx.resume().catch(() => {});
+      graph.ctx.resume().catch(() => {});
     }
     try {
       await v.play();

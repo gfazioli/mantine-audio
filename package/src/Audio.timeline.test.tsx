@@ -101,4 +101,36 @@ describe('Audio.Timeline, a quick click', () => {
     expect(audio.paused).toBe(false);
     expect(audio.currentTime).toBe(20);
   });
+
+  it('stays paused when the click ends before the audio context has started', async () => {
+    // Firefox and Safari open the context suspended, and start it a little later.
+    const node = { connect: jest.fn() };
+    const context = {
+      state: 'suspended',
+      createMediaElementSource: () => node,
+      createAnalyser: () => node,
+      resume: jest.fn(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        context.state = 'running';
+      }),
+      close: async () => {},
+    };
+    Object.assign(window, {
+      AudioContext: jest.fn(() => context),
+      // With a context the player also reads the file for its waveform, which never comes here.
+      fetch: () => new Promise(() => {}),
+    });
+    try {
+      const audio = setup(createElement(Audio, { src: '/a.mp3', scrubSound: true }), false);
+      act(() => slider.onChange!(40));
+      act(() => slider.onChangeEnd!(40));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+      expect(context.resume).toHaveBeenCalled();
+      expect(audio.currentTime).toBe(40);
+      expect(audio.paused).toBe(true);
+    } finally {
+      delete (window as unknown as Record<string, unknown>).AudioContext;
+      delete (window as unknown as Record<string, unknown>).fetch;
+    }
+  });
 });
