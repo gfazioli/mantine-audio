@@ -34,6 +34,8 @@ export const AudioTimeline = forwardRef<HTMLDivElement, AudioTimelineProps>(
     const wasPlayingRef = useRef(false);
     const rafRef = useRef<number | null>(null);
     const pendingSeekRef = useRef<number | null>(null);
+    // Set for one frame after a drag ends. See `handleChange`.
+    const settleRef = useRef<number | null>(null);
     const { dir } = useDirection();
     const keySeekRef = useRef(0);
 
@@ -45,6 +47,9 @@ export const AudioTimeline = forwardRef<HTMLDivElement, AudioTimelineProps>(
       () => () => {
         if (rafRef.current !== null) {
           cancelAnimationFrame(rafRef.current);
+        }
+        if (settleRef.current !== null) {
+          cancelAnimationFrame(settleRef.current);
         }
       },
       []
@@ -79,6 +84,12 @@ export const AudioTimeline = forwardRef<HTMLDivElement, AudioTimelineProps>(
     const handleChange = useCallback(
       (v: number) => {
         if (keySeekRef.current) {
+          return;
+        }
+        // Up to Mantine 9.9.2, a slider released before its next frame reports the end first and the
+        // position after. That position ends the drag: taken for a new one, it paused the player for good.
+        if (settleRef.current !== null) {
+          ctx.seek(v);
           return;
         }
         if (!isScrubbingRef.current) {
@@ -129,9 +140,10 @@ export const AudioTimeline = forwardRef<HTMLDivElement, AudioTimelineProps>(
         pendingSeekRef.current = null;
         ctx.seek(v);
         setScrubbing(null);
+        const scrubbed = isScrubbingRef.current;
         isScrubbingRef.current = false;
-        // Restore the pre-drag play state.
-        if (effectiveScrubSound && !wasPlayingRef.current) {
+        // Restore the pre-drag play state. An end with no position before it changed nothing.
+        if (scrubbed && effectiveScrubSound && !wasPlayingRef.current) {
           // scrubSound + was paused before drag: we started playing on drag-start
           // to preview the audio, pause again to restore the original state.
           ctx.pause();
@@ -140,6 +152,12 @@ export const AudioTimeline = forwardRef<HTMLDivElement, AudioTimelineProps>(
           ctx.play();
         }
         wasPlayingRef.current = false;
+        if (settleRef.current !== null) {
+          cancelAnimationFrame(settleRef.current);
+        }
+        settleRef.current = requestAnimationFrame(() => {
+          settleRef.current = null;
+        });
       },
       [ctx, effectiveScrubSound]
     );
