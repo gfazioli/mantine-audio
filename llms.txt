@@ -2,7 +2,7 @@
 
 > A Mantine-native audio player for React with waveform visualization and live spectrum analyzer, built on Web Audio API. Compound component API + headless useAudio hook.
 
-- Version: 1.1.17
+- Version: 1.1.18
 - Install: `npm install @gfazioli/mantine-audio`
 - Import: `import { Audio } from '@gfazioli/mantine-audio';`
 - Styles, required once at the root of the application, after `@mantine/core/styles.css`: `import '@gfazioli/mantine-audio/styles.css';`
